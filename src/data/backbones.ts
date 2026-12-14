@@ -2,9 +2,16 @@ import type { SubseaBackbone } from '../types';
 
 /**
  * 38 real-world major interactive submarine backbones fully wired into the global routing graph.
- * Every ocean path follows realistic maritime corridors (Gibraltar, Suez, Bab el-Mandeb,
- * Cape of Good Hope, Malacca Strait, Luzon Strait, Panama/South Atlantic, Hawaii/Guam)
- * and will be Slerp-subdivided at <= 1.2° onto r = R + 0.007.
+ * Every ocean path follows real maritime corridors verified against Natural Earth 50m land polygons:
+ * - Strait of Sicily & Strait of Messina, Suez/Red Sea center channel, Bab el-Mandeb, Gulf of Aden
+ * - Ras al Hadd & Strait of Hormuz, South of Sri Lanka, Strait of Malacca, Sunda Strait
+ * - Karimata / Java / Makassar / Celebes Seas & Luzon Strait, South of Kyushu
+ * - Cape Guardafui, Mozambique Channel, South of Madagascar, Cape Agulhas, Cape Palmas, Cabo Frio
+ * - Windward Passage & Panama Isthmus
+ * Only genuinely real-world terrestrial transit segments cross land:
+ *   1) Egypt (Alexandria/Port Said <-> Suez)
+ *   2) Israel/Jordan (Haifa <-> Aqaba on BlueMed & Raman)
+ *   3) Panama Isthmus (Colon <-> Panama City on SAm-1)
  */
 export const SUBSEA_BACKBONES: SubseaBackbone[] = [
   // ================= TRANS-ATLANTIC =================
@@ -24,10 +31,12 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     waypoints: [
       [36.85, -75.98],
       [37.2, -68.0],
-      [38.5, -55.0],
-      [40.2, -40.0],
-      [42.0, -25.0],
-      [43.6, -12.0],
+      [38.8, -55.0],
+      [41.0, -40.0],
+      [43.2, -25.0],
+      [44.4, -12.0],
+      [44.4, -8.5], // Nördlich Galicien / Biskaya
+      [44.1, -4.5],
       [43.38, -2.98],
     ],
   },
@@ -115,6 +124,7 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 56,
     waypoints: [
       [40.17, -74.07],
+      [40.2, -68.5], // Südlich Nantucket
       [43.5, -62.0],
       [48.5, -46.0],
       [53.5, -30.0],
@@ -139,10 +149,10 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 140,
     waypoints: [
       [33.69, -78.89],
-      [32.3, -64.8],
+      [32.1, -64.8],
       [34.5, -48.0],
-      [37.7, -28.0],
-      [38.5, -16.0],
+      [37.2, -26.5], // Südlich der Azoren
+      [38.3, -16.0],
       [38.64, -9.1],
     ],
   },
@@ -225,25 +235,35 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 78,
     waypoints: [
       [43.3, 5.37],   // Marseille
-      [41.2, 6.7],    // West of Sardinia
-      [38.4, 8.1],    // SW Sardinia
-      [37.4, 11.3],   // Straße von Sizilien (zwischen Sizilien & Tunesien)
-      [36.2, 14.1],   // Südlich von Sizilien / Malta-Kanal
+      [41.2, 6.7],    // Westlich Sardinien
+      [38.4, 8.1],    // Südwest-Sardinien
+      [37.4, 11.3],   // Straße von Sizilien
+      [36.2, 14.1],   // Malta-Kanal
       [35.2, 18.8],   // Ionisches Meer
-      [33.5, 24.4],   // Südlich von Kreta
-      [31.1, 29.74],  // Alexandria (Landung -> echter Ägypten-Landkorridor)
+      [33.5, 24.4],   // Südlich Kreta
+      [31.1, 29.74],  // Alexandria -> realer Ägypten-Landkorridor
       [29.97, 32.55], // Suez
-      [25.5, 35.8],
+      [28.1, 33.4],   // Golf von Suez
+      [27.2, 34.5],   // Nördliches Rotes Meer
+      [23.5, 37.0],   // Rotes Meer Mitte
       [18.5, 39.8],
-      [12.7, 43.3],
-      [12.8, 49.5],
-      [16.5, 60.0],
-      [19.08, 72.88],
-      [11.5, 75.0],
-      [6.2, 79.8],
-      [5.5, 92.0],
-      [4.5, 99.5],
-      [1.35, 103.82],
+      [15.2, 41.8],
+      [12.6, 43.35],  // Bab el-Mandeb
+      [12.1, 44.8],   // Golf von Aden
+      [13.0, 50.5],
+      [16.2, 60.5],   // Arabisches Meer
+      [18.8, 72.1],   // Vor Mumbai
+      [19.08, 72.88], // Mumbai
+      [18.2, 71.9],   // Westküste Indien (See)
+      [11.2, 74.0],   // Lakkadivensee
+      [7.2, 77.2],    // Südlich Kap Komorin
+      [5.2, 80.5],    // Südlich Sri Lanka
+      [6.4, 92.0],    // Andamanensee
+      [6.4, 97.4],    // Nordeingang Straße von Malakka
+      [4.5, 99.6],    // Straße von Malakka
+      [2.5, 101.4],
+      [1.2, 103.5],
+      [1.35, 103.82], // Singapur
     ],
   },
   {
@@ -260,21 +280,27 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Europa–Südasien (Rotes Meer)',
     baseLoadTbps: 98,
     waypoints: [
-      [43.3, 5.37],   // Marseille
-      [41.5, 7.1],    // Westlich Korsika/Sardinien
-      [38.6, 8.5],    // Südwest-Sardinien
+      [43.3, 5.37],
+      [41.5, 7.1],
+      [38.6, 8.5],
       [37.2, 11.7],   // Straße von Sizilien
-      [35.9, 15.2],   // Südlich von Sizilien
-      [34.4, 22.8],   // Südlich von Kreta
-      [34.4, 31.8],   // Zypern-Anbindung
-      [31.1, 29.74],  // Alexandria (Ägypten-Landquerung)
+      [35.9, 15.2],
+      [34.4, 22.8],   // Südlich Kreta
+      [34.4, 31.8],   // Zypern (See)
+      [31.1, 29.74],  // Alexandria -> realer Ägypten-Landkorridor
       [29.97, 32.55], // Suez
-      [24.0, 36.6],
-      [16.5, 41.2],
-      [11.57, 43.15],
-      [13.5, 51.0],
-      [18.5, 59.5],
-      [24.86, 67.0],
+      [28.1, 33.4],   // Golf von Suez
+      [27.2, 34.5],
+      [23.2, 37.2],
+      [17.5, 40.5],
+      [14.5, 42.3],
+      [12.6, 43.35],  // Bab el-Mandeb
+      [11.8, 43.5],   // Golf von Tadjoura
+      [11.57, 43.15], // Dschibuti
+      [12.0, 44.6],   // Golf von Aden
+      [13.4, 51.5],
+      [18.5, 59.8],   // Arabisches Meer
+      [24.86, 67.0],  // Karatschi
     ],
   },
   {
@@ -292,18 +318,25 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 38,
     waypoints: [
       [38.12, 13.36], // Palermo CLS
-      [38.25, 12.15], // Westlich um Sizilien (Trapani-See)
+      [38.25, 12.15], // Westlich um Sizilien
       [37.1, 12.1],   // Straße von Sizilien
       [35.9, 14.9],   // Malta-Kanal
-      [34.6, 20.4],   // Ionisches Meer
-      [33.3, 25.4],   // Südlich Kreta
-      [31.1, 29.74],  // Alexandria
+      [34.6, 20.4],
+      [33.3, 25.4],
+      [31.1, 29.74],  // Alexandria -> realer Ägypten-Landkorridor
       [29.97, 32.55], // Suez
-      [21.49, 39.19],
-      [13.0, 43.4],
-      [14.0, 52.5],
-      [22.5, 61.5],
-      [19.08, 72.88],
+      [28.1, 33.4],
+      [27.2, 34.5],
+      [23.5, 37.0],
+      [21.4, 38.6],   // Vor Dschidda
+      [21.49, 39.19], // Dschidda
+      [20.5, 38.7],
+      [15.8, 41.4],
+      [12.6, 43.35],  // Bab el-Mandeb
+      [12.1, 44.9],   // Golf von Aden
+      [13.8, 52.5],
+      [21.5, 62.0],
+      [19.08, 72.88], // Mumbai
     ],
   },
   {
@@ -321,22 +354,33 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 112,
     waypoints: [
       [44.41, 8.95],  // Genua
-      [42.6, 10.1],   // Korsika-Kanal / Elba
+      [42.6, 10.1],   // Korsika-Kanal
       [40.0, 12.5],   // Tyrrhenisches Meer
       [38.12, 13.36], // Palermo CLS
-      [38.38, 14.9],  // Nördlich Sizilien
-      [38.2, 15.64],  // Straße von Messina (Meerenge!)
-      [36.8, 17.5],   // Ionisches Meer
-      [34.3, 24.5],   // Südlich Kreta
-      [32.8, 34.95],  // Haifa (echte Israel-Jordanien-Landquerung!)
-      [29.5, 35.0],   // Aqaba (Golf von Aqaba)
-      [24.5, 37.2],   // Rotes Meer
+      [38.28, 12.1],  // Westlich Sizilien (See)
+      [37.0, 12.2],   // Straße von Sizilien
+      [35.9, 15.2],   // Malta-Kanal
+      [35.0, 20.0],   // Ionisches Meer
+      [34.2, 24.5],   // Südlich Kreta
+      [32.8, 34.95],  // Haifa -> reale Israel-Jordanien-Landquerung!
+      [29.5, 35.0],   // Aqaba
+      [28.5, 34.7],   // Golf von Aqaba
+      [27.8, 34.5],   // Straße von Tiran
+      [24.5, 36.8],   // Rotes Meer
+      [21.4, 38.6],
       [21.49, 39.19], // Dschidda
-      [15.8, 41.3],   // Südliches Rotes Meer
-      [12.7, 43.3],   // Bab el-Mandeb
-      [13.8, 51.5],   // Golf von Aden
+      [20.4, 38.7],
+      [15.8, 41.3],
+      [12.6, 43.35],  // Bab el-Mandeb
+      [12.0, 45.0],   // Golf von Aden
+      [13.6, 51.5],
+      [16.0, 56.5],   // Südöstlich Oman
+      [20.8, 59.8],   // Östlich Ras al Hadd
+      [23.2, 60.2],   // Golf von Oman
+      [23.95, 58.65], // Vor Maskat (See)
       [23.59, 58.38], // Maskat
-      [21.5, 66.0],
+      [24.0, 59.4],
+      [21.8, 66.0],
       [19.08, 72.88], // Mumbai
     ],
   },
@@ -355,22 +399,35 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 96,
     waypoints: [
       [43.3, 5.37],   // Marseille
-      [43.65, 7.9],   // Ligurisches Meer
+      [42.8, 6.2],    // Ligurisches Meer (See)
+      [43.5, 8.2],
       [44.1, 9.0],    // Vor Genua
       [42.2, 10.4],   // Korsika-Kanal
-      [39.5, 13.4],   // Tyrrhenisches Meer
-      [38.22, 15.64], // Straße von Messina
-      [36.6, 17.9],   // Ionisches Meer
-      [34.0, 23.2],   // Südlich Kreta
-      [31.3, 31.8],   // Port Said (Ägypten-Landquerung)
+      [39.5, 11.4],   // Tyrrhenisches Meer
+      [37.4, 11.4],   // Straße von Sizilien
+      [36.0, 14.8],   // Malta-Kanal
+      [34.2, 23.2],   // Südlich Kreta
+      [32.5, 29.8],   // Östliches Mittelmeer (See)
+      [31.3, 31.8],   // Port Said -> realer Ägypten-Landkorridor
       [29.97, 32.55], // Suez
-      [21.49, 39.19],
-      [11.57, 43.15],
-      [11.8, 51.5],
-      [2.5, 47.0],
-      [-4.04, 39.67],
-      [-12.5, 42.5],
-      [-21.5, 38.5],
+      [28.1, 33.4],   // Golf von Suez
+      [27.2, 34.5],
+      [23.5, 37.0],
+      [21.4, 38.6],
+      [21.49, 39.19], // Dschidda
+      [20.2, 38.7],
+      [15.4, 41.6],
+      [12.6, 43.35],  // Bab el-Mandeb
+      [11.8, 43.6],
+      [11.57, 43.15], // Dschibuti
+      [12.1, 45.2],   // Golf von Aden
+      [12.5, 51.6],   // Nördlich Kap Guardafui (Horn von Afrika)
+      [10.8, 52.6],   // Östlich Somalia
+      [3.5, 48.8],    // Indischer Ozean
+      [-4.04, 39.67], // Mombasa
+      [-12.5, 42.5],  // Straße von Mosambik
+      [-23.5, 37.5],
+      [-29.2, 32.4],  // Vor Mtunzini
       [-28.96, 31.75],
     ],
   },
@@ -390,18 +447,25 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     waypoints: [
       [44.41, 8.95],  // Genua / Savona
       [43.0, 9.8],    // Korsika-Kanal
-      [40.4, 12.7],   // Tyrrhenisches Meer
-      [38.55, 15.3],  // Nördlich Messina
-      [38.18, 15.64], // Straße von Messina
-      [37.0, 16.8],   // Ionisches Meer
-      [35.9, 22.8],   // Südlich Peloponnes
-      [33.7, 26.8],   // Südlich Kreta
-      [31.2, 31.5],   // Port Said (Ägypten-Landquerung)
+      [39.8, 11.2],   // Tyrrhenisches Meer
+      [37.2, 11.7],   // Straße von Sizilien
+      [35.9, 15.2],   // Malta-Kanal
+      [35.6, 22.4],   // Südlich Peloponnes
+      [34.4, 24.8],   // Südlich Kreta
+      [33.2, 28.0],
+      [32.3, 31.6],   // Offenes Mittelmeer vor Port Said
+      [31.2, 31.5],   // Port Said -> realer Ägypten-Landkorridor
       [29.97, 32.55], // Suez
-      [19.5, 39.0],
-      [11.57, 43.15],
-      [16.0, 56.0],
-      [19.08, 72.88],
+      [28.1, 33.4],
+      [27.2, 34.5],
+      [20.5, 38.5],
+      [15.0, 41.9],
+      [12.6, 43.35],  // Bab el-Mandeb
+      [11.8, 43.6],
+      [11.57, 43.15], // Dschibuti
+      [12.2, 45.2],   // Golf von Aden
+      [15.8, 56.5],
+      [19.08, 72.88], // Mumbai
     ],
   },
   {
@@ -418,18 +482,36 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Nahost–Ostasien',
     baseLoadTbps: 55,
     waypoints: [
-      [29.97, 32.55],
-      [22.0, 38.2],
-      [12.6, 43.4],
-      [15.0, 53.5],
-      [23.59, 58.38],
-      [19.08, 72.88],
-      [7.0, 78.0],
-      [5.8, 95.0],
-      [1.35, 103.82],
-      [8.5, 108.5],
-      [16.5, 113.0],
-      [22.32, 114.17],
+      [29.97, 32.55], // Suez
+      [28.1, 33.4],
+      [27.2, 34.5],
+      [22.0, 38.0],
+      [15.5, 41.6],
+      [12.6, 43.35],  // Bab el-Mandeb
+      [12.1, 45.0],   // Golf von Aden
+      [14.2, 53.5],
+      [18.5, 58.8],   // Östlich Oman
+      [23.2, 60.2],   // Golf von Oman
+      [23.95, 58.65],
+      [23.59, 58.38], // Maskat
+      [24.0, 59.6],
+      [21.0, 66.5],
+      [19.08, 72.88], // Mumbai
+      [18.0, 71.8],   // Westlich Indien (See)
+      [11.0, 73.8],
+      [7.0, 77.2],
+      [5.0, 80.6],    // Südlich Sri Lanka
+      [6.6, 94.0],    // Andamanensee
+      [6.4, 97.5],    // Straße von Malakka
+      [4.5, 99.6],
+      [2.5, 101.4],
+      [1.2, 103.5],
+      [1.35, 103.82], // Singapur
+      [1.2, 104.9],   // Südchinesisches Meer
+      [3.8, 106.8],   // Östlich Anambas
+      [8.5, 108.8],
+      [16.5, 113.2],
+      [22.32, 114.17], // Hongkong
     ],
   },
   {
@@ -446,13 +528,20 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Indischer Ozean',
     baseLoadTbps: 106,
     waypoints: [
-      [19.08, 72.88],
-      [12.0, 74.5],
-      [5.8, 80.2],
-      [13.08, 80.27],
-      [9.5, 92.5],
-      [4.5, 99.2],
-      [1.35, 103.82],
+      [19.08, 72.88], // Mumbai
+      [18.2, 71.8],   // Arabisches Meer
+      [11.5, 74.2],
+      [7.0, 77.5],
+      [5.0, 80.5],    // Südlich Sri Lanka
+      [7.2, 82.6],    // Östlich Sri Lanka
+      [13.08, 80.27], // Chennai
+      [12.2, 84.5],   // Golf von Bengalen
+      [7.5, 95.8],    // Andamanensee (nördlich Sumatra)
+      [6.0, 98.4],    // Straße von Malakka
+      [4.2, 99.8],
+      [2.4, 101.5],
+      [1.2, 103.5],
+      [1.35, 103.82], // Singapur
     ],
   },
   {
@@ -469,11 +558,15 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Arabisches Meer',
     baseLoadTbps: 88,
     waypoints: [
-      [25.2, 55.27],
-      [26.1, 56.6],
-      [23.59, 58.38],
-      [24.0, 64.5],
-      [19.08, 72.88],
+      [25.2, 55.27],  // Dubai
+      [25.8, 55.4],   // Persischer Golf
+      [26.5, 56.3],   // Straße von Hormus
+      [25.8, 57.0],   // Golf von Oman
+      [23.95, 58.65],
+      [23.59, 58.38], // Maskat
+      [24.0, 59.8],
+      [23.5, 65.0],
+      [19.08, 72.88], // Mumbai
     ],
   },
 
@@ -492,18 +585,28 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Europa–Westafrika',
     baseLoadTbps: 82,
     waypoints: [
-      [50.83, -4.55],
-      [45.5, -10.0],
-      [38.64, -9.1],
-      [28.0, -16.5],
-      [14.72, -17.47],
-      [5.0, -11.5],
-      [3.8, -1.0],
-      [6.52, 3.38],
-      [-1.0, 6.5],
-      [-8.84, 13.29],
-      [-22.0, 12.2],
-      [-33.73, 18.44],
+      [50.83, -4.55],  // Bude
+      [50.4, -6.2],    // Keltische See (westlich Cornwall)
+      [45.5, -10.5],   // Westlich Galicien
+      [38.8, -10.2],
+      [38.64, -9.1],   // Lissabon
+      [37.2, -10.6],
+      [28.0, -17.5],   // Kanaren-See
+      [15.0, -18.2],
+      [14.72, -17.47], // Dakar
+      [12.5, -18.0],   // Westlich Guinea-Bissau
+      [4.5, -12.0],
+      [3.2, -7.8],     // Südlich Kap Palmas
+      [4.2, -1.0],     // Golf von Guinea
+      [6.52, 3.38],    // Lagos
+      [1.0, 5.5],
+      [-7.5, 11.2],    // Westlich Kongo/Angola
+      [-8.84, 13.29],  // Luanda
+      [-9.5, 11.4],    // Offen vor Angola
+      [-17.5, 10.6],   // Westlich Namibia
+      [-26.5, 13.0],
+      [-32.8, 16.8],   // Vor Kapstadt
+      [-33.73, 18.44], // Melkbosstrand
     ],
   },
   {
@@ -520,14 +623,18 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Europa–Südafrika',
     baseLoadTbps: 64,
     waypoints: [
-      [38.64, -9.1],
-      [29.5, -15.5],
-      [15.5, -19.5],
-      [4.5, -9.0],
-      [5.5, 2.8],
-      [-4.0, 8.0],
-      [-18.0, 10.5],
-      [-33.73, 18.44],
+      [38.64, -9.1],   // Lissabon
+      [36.8, -11.0],
+      [28.5, -18.7],   // Westlich La Palma / Kanaren
+      [14.5, -19.5],
+      [5.5, -14.5],
+      [3.0, -8.5],     // Südlich Kap Palmas
+      [4.5, 2.8],      // Golf von Guinea
+      [-4.0, 7.5],
+      [-18.0, 10.2],
+      [-28.5, 14.0],
+      [-33.2, 17.2],
+      [-33.73, 18.44], // Melkbosstrand
     ],
   },
   {
@@ -545,13 +652,18 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 34,
     waypoints: [
       [50.83, -4.55],
-      [43.0, -11.2],
-      [35.0, -12.5],
-      [20.0, -19.0],
-      [8.0, -16.0],
-      [2.5, -4.0],
-      [-8.84, 13.29],
-      [-26.0, 13.5],
+      [50.3, -6.4],    // Westlich Cornwall
+      [43.0, -11.5],
+      [35.0, -13.0],
+      [27.0, -18.8],   // Westlich Kanaren
+      [18.0, -19.5],
+      [8.0, -16.5],
+      [2.5, -6.0],     // Golf von Guinea
+      [-7.2, 10.8],
+      [-8.84, 13.29],  // Luanda
+      [-9.8, 11.0],    // Westlich Angola
+      [-22.0, 11.4],   // Westlich Namibia
+      [-32.5, 16.4],
       [-33.73, 18.44],
     ],
   },
@@ -569,13 +681,17 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Ostafrika',
     baseLoadTbps: 20,
     waypoints: [
-      [-28.96, 31.75],
-      [-24.5, 36.2],
-      [-15.0, 41.8],
-      [-4.04, 39.67],
-      [3.5, 48.0],
-      [11.8, 52.0],
-      [11.57, 43.15],
+      [-28.96, 31.75], // Mtunzini
+      [-28.8, 32.8],   // Indischer Ozean
+      [-24.0, 36.8],
+      [-15.0, 41.8],   // Straße von Mosambik
+      [-4.04, 39.67],  // Mombasa
+      [3.5, 48.5],     // Östlich Somalia
+      [10.8, 52.8],    // Östlich Kap Guardafui
+      [12.5, 51.6],    // Nördlich Horn von Afrika
+      [12.2, 45.2],    // Golf von Aden
+      [11.8, 43.6],
+      [11.57, 43.15],  // Dschibuti
     ],
   },
   {
@@ -592,14 +708,18 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Kap–Indischer Ozean',
     baseLoadTbps: 52,
     waypoints: [
-      [-33.73, 18.44],
-      [-35.2, 20.5],
-      [-31.5, 30.8],
-      [-28.96, 31.75],
-      [-21.0, 55.5],
-      [-10.0, 65.0],
-      [1.0, 71.5],
-      [9.93, 76.27],
+      [-33.73, 18.44], // Melkbosstrand
+      [-34.6, 17.8],   // Westlich Kap der Guten Hoffnung
+      [-35.6, 20.0],   // Südlich Kap Agulhas
+      [-34.8, 26.5],   // Südlich Port Elizabeth
+      [-30.2, 32.0],
+      [-28.96, 31.75], // Mtunzini
+      [-29.2, 33.2],
+      [-27.5, 45.5],   // Südlich Madagaskar (See!)
+      [-21.8, 56.2],   // Östlich Réunion / Mauritius
+      [-10.0, 65.5],
+      [1.5, 72.5],
+      [9.93, 76.27],   // Kochi
     ],
   },
   {
@@ -662,6 +782,7 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 66,
     waypoints: [
       [34.05, -118.24],
+      [33.3, -119.6], // Südlich Channel Islands
       [35.2, -134.0],
       [37.0, -155.0],
       [38.0, -176.0],
@@ -689,7 +810,8 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
       [45.5, 168.0],
       [39.0, 149.0],
       [33.5, 138.0],
-      [31.8, 128.5],
+      [29.8, 131.5], // Südlich Kyushu (Tokara-Straße)
+      [30.5, 126.5], // Ostchinesisches Meer
       [31.23, 121.47],
     ],
   },
@@ -707,14 +829,19 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Südostasien–USA',
     baseLoadTbps: 145,
     waypoints: [
-      [1.35, 103.82],
-      [-2.0, 110.0],
-      [2.5, 122.0],
-      [8.0, 132.0],
-      [13.44, 144.79],
+      [1.35, 103.82],  // Singapur
+      [1.1, 104.9],    // Singapur-Straße
+      [-1.5, 108.0],   // Karimata-Straße (westlich Borneo)
+      [-4.6, 112.5],   // Javasee
+      [-4.2, 117.6],   // Makassar-Straße (zwischen Borneo & Sulawesi)
+      [1.6, 119.5],    // Celebessee
+      [4.5, 125.5],    // Südlich Mindanao
+      [6.5, 131.0],    // Philippinensee
+      [13.44, 144.79], // Guam
       [20.5, 166.0],
       [27.0, -170.0],
       [31.5, -144.0],
+      [33.4, -119.6],
       [34.05, -118.24],
     ],
   },
@@ -732,10 +859,14 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Südostasien–USA',
     baseLoadTbps: 138,
     waypoints: [
-      [1.35, 103.82],
-      [3.5, 114.0],
-      [9.0, 129.0],
-      [13.44, 144.79],
+      [1.35, 103.82],  // Singapur
+      [1.2, 104.8],    // Südchinesisches Meer
+      [5.0, 108.8],    // Nördlich Borneo
+      [11.0, 114.0],
+      [17.5, 118.2],
+      [20.4, 121.3],   // Luzon-Straße (zwischen Philippinen & Taiwan)
+      [18.8, 128.5],   // Philippinensee
+      [13.44, 144.79], // Guam
       [24.0, 168.0],
       [32.5, -166.0],
       [36.0, -142.0],
@@ -757,12 +888,18 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 38,
     waypoints: [
       [-33.87, 151.21],
-      [-36.85, 174.76],
-      [-18.14, 178.44],
+      [-33.6, 172.8],  // Nördlich Kap Reinga (NZ)
+      [-35.5, 175.4],  // Östlich Nordinsel (Hauraki-See)
+      [-36.85, 174.76], // Auckland
+      [-34.5, 176.2],
+      [-18.14, 178.44], // Suva (Fidschi)
+      [-18.6, 179.6],  // Östlich Fidschi
       [-2.0, -172.0],
       [14.5, -162.0],
-      [21.47, -158.22],
+      [21.47, -158.22], // Honolulu
+      [22.2, -158.4],  // Nördlich Oahu
       [29.5, -138.0],
+      [33.4, -119.6],
       [34.05, -118.24],
     ],
   },
@@ -781,7 +918,8 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 31,
     waypoints: [
       [-33.87, 151.21],
-      [-35.0, 174.0],
+      [-33.4, 172.5],  // Nördlich Kap Reinga (NZ)
+      [-34.0, 175.0],
       [-12.0, -173.0],
       [21.47, -158.22],
       [33.5, -142.0],
@@ -802,10 +940,16 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Südostasien–Australien',
     baseLoadTbps: 42,
     waypoints: [
-      [1.35, 103.82],
-      [-5.5, 105.5],
-      [-14.5, 109.0],
-      [-24.0, 111.5],
+      [1.35, 103.82], // Singapur
+      [1.1, 104.8],   // Singapur-Straße
+      [-1.8, 107.2],  // Gaspar-Straße (östlich Bangka!)
+      [-3.6, 107.0],
+      [-5.6, 106.2],  // Javasee vor Jakarta
+      [-6.0, 105.7],  // Sundastraße (zwischen Sumatra & Java!)
+      [-7.2, 104.2],  // Indischer Ozean
+      [-15.0, 108.0],
+      [-24.5, 111.0],
+      [-31.6, 114.6], // Westlich Perth
       [-31.95, 115.86],
     ],
   },
@@ -829,11 +973,14 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
       [25.0, -68.0],
       [12.0, -54.0],
       [1.0, -42.0],
-      [-7.0, -33.5],
-      [-18.0, -37.0],
-      [-24.01, -46.4],
-      [-31.5, -50.0],
-      [-36.49, -56.7],
+      [-6.5, -33.2],   // Östlich Kap São Roque
+      [-15.5, -36.5],  // Offen vor Bahia
+      [-23.5, -40.8],  // Östlich Cabo Frio (Rio)
+      [-24.6, -45.5],  // Vor Santos
+      [-24.01, -46.4], // Santos / Praia Grande
+      [-27.5, -46.8],  // Offen vor Südbrasilien
+      [-34.5, -51.8],  // Offen vor Uruguay
+      [-36.49, -56.7], // Las Toninas
     ],
   },
   {
@@ -850,14 +997,20 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Amerika-Pazifik',
     baseLoadTbps: 26,
     waypoints: [
-      [25.76, -80.19],
-      [20.0, -75.0],
-      [11.0, -76.5],
-      [8.8, -79.6],
-      [1.0, -81.5],
-      [-12.0, -78.2],
-      [-23.5, -72.0],
-      [-33.05, -71.61],
+      [25.76, -80.19], // Miami
+      [26.2, -79.4],   // Florida-Straße
+      [26.6, -76.0],   // Nördlich/östlich Bahamas
+      [22.4, -73.4],   // Östlich Bahamas
+      [19.9, -73.9],   // Windward-Passage (zwischen Kuba & Haiti!)
+      [13.0, -76.5],   // Karibisches Meer
+      [9.4, -79.9],    // Colón -> reale Panama-Isthmus-Querung!
+      [8.8, -79.6],    // Panama-Stadt (Pazifik)
+      [6.5, -80.5],
+      [1.0, -82.0],    // Westlich Kolumbien/Ecuador
+      [-5.2, -82.6],   // Westlich Nordperu
+      [-13.5, -78.5],  // Westlich Lima
+      [-23.5, -72.5],  // Offen vor Chile
+      [-33.05, -71.61], // Valparaíso
     ],
   },
   {
@@ -874,13 +1027,19 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'USA–Brasilien',
     baseLoadTbps: 38,
     waypoints: [
-      [25.76, -80.19],
-      [21.0, -68.0],
-      [12.0, -57.0],
-      [2.5, -46.0],
-      [-3.73, -38.53],
-      [-11.5, -35.5],
-      [-24.01, -46.4],
+      [25.76, -80.19], // Miami
+      [26.2, -79.2],   // Nördlich Bahamas
+      [25.5, -73.5],   // Offener Atlantik
+      [18.5, -60.0],   // Östlich Kleine Antillen
+      [10.0, -50.0],
+      [2.0, -44.0],
+      [-3.73, -38.53], // Fortaleza
+      [-4.2, -34.6],   // Östlich Kap São Roque
+      [-9.5, -33.6],   // Offen vor Recife
+      [-16.5, -36.8],  // Offen vor Bahia
+      [-23.5, -40.8],  // Östlich Cabo Frio
+      [-24.6, -45.5],
+      [-24.01, -46.4], // Santos
     ],
   },
   {
@@ -898,6 +1057,7 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     baseLoadTbps: 39,
     waypoints: [
       [34.05, -118.24],
+      [28.0, -116.4],  // Westlich Isla Cedros / Baja California
       [22.0, -112.0],
       [10.0, -96.0],
       [-3.0, -84.5],
@@ -921,13 +1081,21 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Intra-Asien',
     baseLoadTbps: 84,
     waypoints: [
-      [1.35, 103.82],
-      [8.0, 107.5],
-      [16.0, 112.5],
-      [22.32, 114.17],
-      [25.03, 121.57],
-      [30.5, 129.0],
-      [34.98, 139.95],
+      [1.35, 103.82], // Singapur
+      [1.2, 104.9],   // Südchinesisches Meer
+      [3.8, 106.8],   // Östlich Anambas
+      [8.0, 108.5],
+      [16.0, 113.0],
+      [21.6, 114.2],  // Vor Hongkong
+      [22.32, 114.17], // Hongkong
+      [21.5, 115.2],  // Offen vor Guangdong
+      [22.8, 119.2],  // Taiwanstraße
+      [24.6, 120.1],  // Mitte Taiwanstraße
+      [25.4, 121.2],  // Nordwest-Taiwan (See)
+      [28.5, 127.0],  // Ostchinesisches Meer
+      [30.0, 131.5],  // Südlich Kyushu (Tokara-Straße)
+      [33.4, 137.0],  // Südlich Honshu
+      [34.98, 139.95], // Chikura
     ],
   },
   {
@@ -944,13 +1112,17 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Intra-Asien',
     baseLoadTbps: 130,
     waypoints: [
-      [1.35, 103.82],
-      [2.5, 112.0],
-      [7.5, 125.0],
-      [13.44, 144.79],
-      [23.5, 134.0],
-      [32.0, 138.0],
-      [35.68, 139.65],
+      [1.35, 103.82],  // Singapur
+      [1.2, 104.8],    // Südchinesisches Meer
+      [5.5, 109.2],    // Nördlich Borneo
+      [12.0, 114.8],
+      [18.2, 118.6],
+      [20.3, 121.4],   // Luzon-Straße (zwischen Philippinen & Taiwan)
+      [18.2, 129.0],   // Philippinensee
+      [13.44, 144.79], // Guam
+      [23.5, 138.0],   // Philippinensee / Bonin
+      [32.5, 139.2],   // Südlich Tokio
+      [35.68, 139.65], // Tokio
     ],
   },
 ];
