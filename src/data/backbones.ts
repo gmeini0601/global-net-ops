@@ -224,13 +224,15 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Europa–Asien (Rotes Meer)',
     baseLoadTbps: 78,
     waypoints: [
-      [43.3, 5.37],
-      [40.2, 9.8],
-      [37.3, 13.0],
-      [35.0, 19.5],
-      [31.8, 28.5],
-      [31.1, 29.74],
-      [29.97, 32.55],
+      [43.3, 5.37],   // Marseille
+      [41.2, 6.7],    // West of Sardinia
+      [38.4, 8.1],    // SW Sardinia
+      [37.4, 11.3],   // Straße von Sizilien (zwischen Sizilien & Tunesien)
+      [36.2, 14.1],   // Südlich von Sizilien / Malta-Kanal
+      [35.2, 18.8],   // Ionisches Meer
+      [33.5, 24.4],   // Südlich von Kreta
+      [31.1, 29.74],  // Alexandria (Landung -> echter Ägypten-Landkorridor)
+      [29.97, 32.55], // Suez
       [25.5, 35.8],
       [18.5, 39.8],
       [12.7, 43.3],
@@ -258,12 +260,15 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Europa–Südasien (Rotes Meer)',
     baseLoadTbps: 98,
     waypoints: [
-      [43.3, 5.37],
-      [39.8, 10.6],
-      [36.8, 15.2],
-      [34.5, 24.0],
-      [31.1, 29.74],
-      [29.97, 32.55],
+      [43.3, 5.37],   // Marseille
+      [41.5, 7.1],    // Westlich Korsika/Sardinien
+      [38.6, 8.5],    // Südwest-Sardinien
+      [37.2, 11.7],   // Straße von Sizilien
+      [35.9, 15.2],   // Südlich von Sizilien
+      [34.4, 22.8],   // Südlich von Kreta
+      [34.4, 31.8],   // Zypern-Anbindung
+      [31.1, 29.74],  // Alexandria (Ägypten-Landquerung)
+      [29.97, 32.55], // Suez
       [24.0, 36.6],
       [16.5, 41.2],
       [11.57, 43.15],
@@ -286,11 +291,14 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Mittelmeer–Indien (Rotes Meer)',
     baseLoadTbps: 38,
     waypoints: [
-      [38.12, 13.36],
-      [36.2, 17.0],
-      [33.8, 25.0],
-      [31.1, 29.74],
-      [29.97, 32.55],
+      [38.12, 13.36], // Palermo CLS
+      [38.25, 12.15], // Westlich um Sizilien (Trapani-See)
+      [37.1, 12.1],   // Straße von Sizilien
+      [35.9, 14.9],   // Malta-Kanal
+      [34.6, 20.4],   // Ionisches Meer
+      [33.3, 25.4],   // Südlich Kreta
+      [31.1, 29.74],  // Alexandria
+      [29.97, 32.55], // Suez
       [21.49, 39.19],
       [13.0, 43.4],
       [14.0, 52.5],
@@ -308,21 +316,28 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     owners: 'Google, Sparkle, Omantel, Telecom Italia',
     fromNodeId: 'cls-genoa',
     toNodeId: 'bom',
-    landingPoints: ['Genua', 'Palermo', 'Aqaba', 'Dschidda', 'Maskat', 'Mumbai'],
+    landingPoints: ['Genua', 'Palermo', 'Haifa', 'Aqaba', 'Dschidda', 'Maskat', 'Mumbai'],
     region: 'Europa–Indien (Arabien)',
     baseLoadTbps: 112,
     waypoints: [
-      [44.41, 8.95],
-      [41.2, 10.5],
-      [38.12, 13.36],
-      [35.8, 22.0],
-      [32.4, 33.8],
-      [29.5, 35.0],
-      [24.5, 37.2],
-      [21.49, 39.19],
-      [23.59, 58.38],
+      [44.41, 8.95],  // Genua
+      [42.6, 10.1],   // Korsika-Kanal / Elba
+      [40.0, 12.5],   // Tyrrhenisches Meer
+      [38.12, 13.36], // Palermo CLS
+      [38.38, 14.9],  // Nördlich Sizilien
+      [38.2, 15.64],  // Straße von Messina (Meerenge!)
+      [36.8, 17.5],   // Ionisches Meer
+      [34.3, 24.5],   // Südlich Kreta
+      [32.8, 34.95],  // Haifa (echte Israel-Jordanien-Landquerung!)
+      [29.5, 35.0],   // Aqaba (Golf von Aqaba)
+      [24.5, 37.2],   // Rotes Meer
+      [21.49, 39.19], // Dschidda
+      [15.8, 41.3],   // Südliches Rotes Meer
+      [12.7, 43.3],   // Bab el-Mandeb
+      [13.8, 51.5],   // Golf von Aden
+      [23.59, 58.38], // Maskat
       [21.5, 66.0],
-      [19.08, 72.88],
+      [19.08, 72.88], // Mumbai
     ],
   },
   {
@@ -339,11 +354,16 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Europa–Ostafrika (Rotes Meer)',
     baseLoadTbps: 96,
     waypoints: [
-      [43.3, 5.37],
-      [38.5, 14.2],
-      [34.2, 22.5],
-      [31.3, 31.8],
-      [29.97, 32.55],
+      [43.3, 5.37],   // Marseille
+      [43.65, 7.9],   // Ligurisches Meer
+      [44.1, 9.0],    // Vor Genua
+      [42.2, 10.4],   // Korsika-Kanal
+      [39.5, 13.4],   // Tyrrhenisches Meer
+      [38.22, 15.64], // Straße von Messina
+      [36.6, 17.9],   // Ionisches Meer
+      [34.0, 23.2],   // Südlich Kreta
+      [31.3, 31.8],   // Port Said (Ägypten-Landquerung)
+      [29.97, 32.55], // Suez
       [21.49, 39.19],
       [11.57, 43.15],
       [11.8, 51.5],
@@ -368,11 +388,16 @@ export const SUBSEA_BACKBONES: SubseaBackbone[] = [
     region: 'Europa–Indien',
     baseLoadTbps: 94,
     waypoints: [
-      [44.41, 8.95],
-      [38.5, 16.0],
-      [36.4, 24.0],
-      [31.2, 31.5],
-      [29.97, 32.55],
+      [44.41, 8.95],  // Genua / Savona
+      [43.0, 9.8],    // Korsika-Kanal
+      [40.4, 12.7],   // Tyrrhenisches Meer
+      [38.55, 15.3],  // Nördlich Messina
+      [38.18, 15.64], // Straße von Messina
+      [37.0, 16.8],   // Ionisches Meer
+      [35.9, 22.8],   // Südlich Peloponnes
+      [33.7, 26.8],   // Südlich Kreta
+      [31.2, 31.5],   // Port Said (Ägypten-Landquerung)
+      [29.97, 32.55], // Suez
       [19.5, 39.0],
       [11.57, 43.15],
       [16.0, 56.0],

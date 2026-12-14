@@ -589,27 +589,41 @@ export class StarlinkConstellationLayer {
     let totalRibbonIndices = 0;
     let totalRelayCount = 0;
 
-    // 1. Acquire initial real satellites for every hop along each backup corridor
+    // 1. Acquire globally node-disjoint real satellites across ALL active backup corridors
+    // so parallel bridges never collide on the same bottleneck satellite!
+    const globalUsedSats = new Set<number>();
+
     backups.forEach((bk, idx) => {
       const aUnit = latLonToVec3(bk.fromGateway.lat, bk.fromGateway.lon, 1.0);
       const bUnit = latLonToVec3(bk.toGateway.lat, bk.toGateway.lon, 1.0);
       const groundA = aUnit.clone().multiplyScalar(groundR);
       const groundB = bUnit.clone().multiplyScalar(groundR);
 
+      // Compute perpendicular corridor normal so multiple parallel bridges separate into distinct orbital lanes
+      const corridorNormal = new THREE.Vector3().crossVectors(aUnit, bUnit);
+      if (corridorNormal.lengthSq() < 1e-6) corridorNormal.set(0, 1, 0);
+      corridorNormal.normalize();
+      const laneOffsetSign = backups.length > 1 ? (idx % 2 === 0 ? 1 : -1) * Math.ceil((idx + 1) / 2) : 0;
+      const laneOffsetRad = backups.length > 1 ? laneOffsetSign * 0.026 : 0;
+
       const relayCount = Math.max(3, bk.hopCount + 1);
       const hopAnchors: THREE.Vector3[] = [];
       const lockedSatIndices: number[] = [];
       const prevPositions: THREE.Vector3[] = [];
       const handoverBlend: number[] = [];
-      const usedInChain = new Set<number>();
 
       for (let h = 0; h < relayCount; h++) {
         const t = 0.08 + (h / Math.max(1, relayCount - 1)) * 0.84;
         const anchor = slerpUnit(aUnit, bUnit, t);
+        if (laneOffsetRad !== 0) {
+          // Taper lane offset smoothly near the uplink/downlink gateways
+          const taper = Math.sin(t * Math.PI);
+          anchor.addScaledVector(corridorNormal, laneOffsetRad * taper).normalize();
+        }
         hopAnchors.push(anchor);
 
-        const match = this.findBestSatelliteForAnchor(anchor, this.lastElapsedSec, usedInChain);
-        usedInChain.add(match.satIdx);
+        const match = this.findBestSatelliteForAnchor(anchor, this.lastElapsedSec, globalUsedSats);
+        globalUsedSats.add(match.satIdx);
         lockedSatIndices.push(match.satIdx);
         prevPositions.push(this.evalSatellitePos(match.satIdx, this.lastElapsedSec, new THREE.Vector3()));
         handoverBlend.push(1.0);
@@ -793,9 +807,16 @@ export class StarlinkConstellationLayer {
     const relayPosArr = relayPosAttr.array as Float32Array;
     const relayFlashArr = relayFlashAttr.array as Float32Array;
 
+    // Global exclusion set so no two backup bridges ever handover onto the same satellite
+    const globalUsedSats = new Set<number>();
+    for (const tr of this.backupTrackers) {
+      for (const satId of tr.lockedSatIndices) {
+        globalUsedSats.add(satId);
+      }
+    }
+
     for (const tr of this.backupTrackers) {
       const relayCount = tr.hopAnchors.length;
-      const usedInChain = new Set<number>(tr.lockedSatIndices);
 
       // Build ordered waypoint list: [GroundA, Sat_0, Sat_1, ..., Sat_N, GroundB]
       const nodes: THREE.Vector3[] = [tr.groundA];
@@ -815,20 +836,19 @@ export class StarlinkConstellationLayer {
             Math.max(1e-5, curLen);
 
           // cos(8.5°) ≈ 0.9890: once current satellite drifts beyond ~950 km from corridor slot,
-          // acquire the closest incoming real satellite if it improves alignment significantly!
+          // acquire the closest available node-disjoint incoming satellite!
           if (curDot < 0.989) {
-            usedInChain.delete(curSatIdx);
-            const candidate = this.findBestSatelliteForAnchor(anchor, elapsedSec, usedInChain);
-            // Hysteresis margin (+0.0045 dot) ensures crisp, realistic handovers without jitter
+            globalUsedSats.delete(curSatIdx);
+            const candidate = this.findBestSatelliteForAnchor(anchor, elapsedSec, globalUsedSats);
             if (candidate.satIdx !== curSatIdx && candidate.dot > curDot + 0.0045) {
               tr.prevPositions[h].copy(this.tmpSatPos);
               tr.lockedSatIndices[h] = candidate.satIdx;
               tr.handoverBlend[h] = 0.0;
               this.totalHandovers++;
-              usedInChain.add(candidate.satIdx);
+              globalUsedSats.add(candidate.satIdx);
               this.evalSatellitePos(candidate.satIdx, elapsedSec, this.tmpSatPos);
             } else {
-              usedInChain.add(curSatIdx);
+              globalUsedSats.add(curSatIdx);
             }
           }
         }
