@@ -747,7 +747,8 @@ class GlobalNetOpsApp {
       details: [
         { label: 'Uplink Gateway', value: bk.fromGateway.name },
         { label: 'Downlink Gateway', value: bk.toGateway.name },
-        { label: 'Orbitale Laser-Hops', value: `${bk.hopCount} Satelliten-Relais (550 km LEO)` },
+        { label: 'Laser-Routing', value: 'Dynamisches Live-Satelliten-Tracking (Auto-Handover)' },
+        { label: 'Orbitale Laser-Hops', value: `${bk.hopCount + 1} bewegte LEO-Relais (530–570 km)` },
         { label: 'Ausfall-Bedarf vs. ISL', value: `${bk.demandTbps} Tbps Bedarf → ${bk.servedTbps} Tbps bedient` },
       ],
       callout: {
