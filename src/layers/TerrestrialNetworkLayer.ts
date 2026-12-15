@@ -51,6 +51,8 @@ export class TerrestrialNetworkLayer {
   private fractureMarkers = new Map<string, THREE.Group>();
   private selectedId: string | null = null;
   private enabled = false;
+  private dimmed = false;
+  private dimFactor = 1.0;
   private fade = 0;
   private zoomLodFade = 0;
   private disposables: { dispose(): void }[] = [];
@@ -81,6 +83,10 @@ export class TerrestrialNetworkLayer {
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (enabled) this.group.visible = true;
+  }
+
+  public setDimmed(dimmed: boolean): void {
+    this.dimmed = dimmed;
   }
 
   public setSelectedId(id: string | null): void {
@@ -424,7 +430,14 @@ export class TerrestrialNetworkLayer {
       1 - Math.exp(-7 * Math.min(dt, 0.05))
     );
 
-    this.trafficMat.setOpacity(this.fade * 0.92);
+    const targetDim = this.dimmed ? 0.32 : 1.0;
+    this.dimFactor = THREE.MathUtils.lerp(
+      this.dimFactor,
+      targetDim,
+      1 - Math.exp(-7 * Math.min(dt, 0.05))
+    );
+
+    this.trafficMat.setOpacity(this.fade * 0.92 * this.dimFactor);
     this.trafficMat.update(elapsedSec);
 
     this.nodesPointsMat.uniforms.uTime.value = elapsedSec;

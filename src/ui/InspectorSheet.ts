@@ -3,6 +3,7 @@ import type { InspectableTarget } from '../types';
 export interface InspectorSheetCallbacks {
   onClose: () => void;
   onToggleCut: (target: InspectableTarget) => void;
+  onSetTraceNode?: (which: 'from' | 'to', nodeId: string) => void;
 }
 
 export class InspectorSheet {
@@ -114,6 +115,18 @@ export class InspectorSheet {
                 )
                 .join('')}
             </div>
+            ${
+              target.nodeId
+                ? `<div class="grid grid-cols-2 gap-1.5 pt-1">
+                     <button id="inspector-trace-from" type="button" class="px-2 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-200 text-[10.5px] font-semibold cursor-pointer">
+                       📡 Als Start A
+                     </button>
+                     <button id="inspector-trace-to" type="button" class="px-2 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 text-[10.5px] font-semibold cursor-pointer">
+                       🎯 Als Ziel B
+                     </button>
+                   </div>`
+                : ''
+            }
           </div>
 
           ${
@@ -147,6 +160,16 @@ export class InspectorSheet {
     this.host.querySelector('#inspector-cut-action')?.addEventListener('click', () => {
       this.callbacks.onToggleCut(target);
     });
+
+    if (target.nodeId) {
+      const nodeId = target.nodeId;
+      this.host.querySelector('#inspector-trace-from')?.addEventListener('click', () => {
+        this.callbacks.onSetTraceNode?.('from', nodeId);
+      });
+      this.host.querySelector('#inspector-trace-to')?.addEventListener('click', () => {
+        this.callbacks.onSetTraceNode?.('to', nodeId);
+      });
+    }
   }
 }
 

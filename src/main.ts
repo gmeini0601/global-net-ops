@@ -5,32 +5,40 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { registerSW } from 'virtual:pwa-register';
 
-import { SUBSEA_BACKBONE_MAP } from './data/backbones';
-import { IXP_NODE_MAP } from './data/ixpNodes';
-import { TERRESTRIAL_CORRIDOR_MAP } from './data/terrestrialCorridors';
+import { SUBSEA_BACKBONES, SUBSEA_BACKBONE_MAP } from './data/backbones';
+import { IXP_NODES, IXP_NODE_MAP } from './data/ixpNodes';
+import { TERRESTRIAL_CORRIDORS, TERRESTRIAL_CORRIDOR_MAP } from './data/terrestrialCorridors';
 import { StarlinkConstellationLayer } from './layers/StarlinkConstellationLayer';
 import { SubseaCablesLayer } from './layers/SubseaCablesLayer';
 import { TerrestrialNetworkLayer } from './layers/TerrestrialNetworkLayer';
+import { TracerouteLayer } from './layers/TracerouteLayer';
 import { createAtmosphereRig } from './scene/AtmosphereShader';
 import { CameraRig } from './scene/CameraRig';
 import { createCoastlinesLayer } from './scene/CoastlinesLayer';
 import { createGlobeCore } from './scene/GlobeCore';
 import { FailureManager, type DisasterScenarioId } from './simulation/FailureManager';
+import { TracerouteEngine } from './simulation/TracerouteEngine';
 import type {
   AppSettings,
   BackgroundCableMeta,
+  CameraPreset,
   InspectableTarget,
   InteractionMode,
   IxpNode,
+  RightPanelMode,
+  SearchResultItem,
   StarlinkBackupLink,
   StarlinkPreset,
   SubseaBackbone,
   TerrestrialCorridor,
+  TracerouteResult,
 } from './types';
 import { GLOBE_RADIUS, TIER_COLORS, tierLabel } from './utils/geo';
 import { BottomDock } from './ui/BottomDock';
 import { InspectorSheet } from './ui/InspectorSheet';
+import { LabelOverlay } from './ui/LabelOverlay';
 import { SettingsDrawer } from './ui/SettingsDrawer';
+import { SideCockpit } from './ui/SideCockpit';
 import { TopHud } from './ui/TopHud';
 
 // Register PWA Service Worker silently for offline caching
@@ -43,6 +51,8 @@ try {
 class GlobalNetOpsApp {
   private readonly canvasHost: HTMLElement;
   private readonly toastHost: HTMLElement;
+  private readonly topHudHost: HTMLElement;
+  private readonly bottomDockHost: HTMLElement;
 
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -56,22 +66,40 @@ class GlobalNetOpsApp {
   private readonly subseaLayer = new SubseaCablesLayer();
   private readonly terrestrialLayer = new TerrestrialNetworkLayer();
   private readonly starlinkLayer = new StarlinkConstellationLayer(6500);
+  private readonly tracerouteLayer = new TracerouteLayer();
+
   private readonly failureManager = new FailureManager();
+  private readonly tracerouteEngine: TracerouteEngine;
 
   private readonly cameraRig: CameraRig;
+  private readonly labelOverlay: LabelOverlay;
   private readonly topHud: TopHud;
   private readonly bottomDock: BottomDock;
   private readonly inspector: InspectorSheet;
+  private readonly sideCockpit: SideCockpit;
   private readonly settingsDrawer: SettingsDrawer;
 
   private mode: InteractionMode = 'info';
   private isFullscreen = false;
   private zenFullscreen = false;
-  private readonly bottomDockHost: HTMLElement;
+  private rightMode: RightPanelMode = 'overview';
+  private mobilePanelOpen = false;
+
+  // Live Traceroute A -> B state
+  private traceFromId = 'fra';
+  private traceToId = 'tyo';
+  private activeTraceroute: TracerouteResult | null = null;
+  private globePickTarget: 'from' | 'to' | null = null;
+
+  // Global NOC Search state
+  private searchQuery = '';
+  private searchResults: SearchResultItem[] = [];
+
   private settings: AppSettings = {
     showAllCables: true,
     showTerrestrial: false,
     showStarlink: false,
+    showLabels: true,
     starlinkCount: 6500,
     bloomEnabled: true,
     highDpi: true,
@@ -93,7 +121,10 @@ class GlobalNetOpsApp {
   constructor() {
     this.canvasHost = document.getElementById('globe-canvas-host')!;
     this.toastHost = document.getElementById('toast-host')!;
+    this.topHudHost = document.getElementById('top-hud')!;
     this.bottomDockHost = document.getElementById('bottom-dock')!;
+
+    this.tracerouteEngine = new TracerouteEngine(this.failureManager.graph);
 
     // 1. Three.js Scene & Renderer (instant frame-0 startup)
     this.scene = new THREE.Scene();
@@ -115,7 +146,7 @@ class GlobalNetOpsApp {
     this.renderer.toneMappingExposure = 1.12;
     this.canvasHost.appendChild(this.renderer.domElement);
 
-    // 2. Selective Post-Processing Bloom (toggleable for 60 FPS mobile control)
+    // 2. Selective Post-Processing Bloom
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.36, 0.62);
@@ -128,8 +159,9 @@ class GlobalNetOpsApp {
     this.scene.add(this.subseaLayer.group);
     this.scene.add(this.terrestrialLayer.group);
     this.scene.add(this.starlinkLayer.group);
+    this.scene.add(this.tracerouteLayer.group);
 
-    // 4. Touch-First Camera Rig
+    // 4. Touch-First Camera Rig & Smart-LOD Label Overlay
     this.cameraRig = new CameraRig({
       domElement: this.renderer.domElement,
       camera: this.camera,
@@ -137,15 +169,21 @@ class GlobalNetOpsApp {
     });
     this.cameraRig.autoRotate = this.settings.autoRotate;
 
+    this.labelOverlay = new LabelOverlay(document.getElementById('label-overlay')!);
+    this.labelOverlay.setEnabled(this.settings.showLabels);
+
     // 5. Initialize Modular UI Components
-    this.topHud = new TopHud(document.getElementById('top-hud')!, {
+    this.topHud = new TopHud(this.topHudHost, {
       onInspectStarlinkBackup: () => this.inspectFirstStarlinkBackup(),
       onToggleFullscreen: () => void this.toggleFullscreen(),
+      onOpenSearch: () => this.openToolPanel('search'),
+      onOpenTraceroute: () => this.openToolPanel('traceroute'),
     });
 
     this.inspector = new InspectorSheet(document.getElementById('inspector-sheet')!, {
       onClose: () => this.clearInspection(),
       onToggleCut: (target) => this.toggleCutFromInspector(target),
+      onSetTraceNode: (which, nodeId) => this.setTraceEndpoint(which, nodeId),
     });
 
     this.bottomDock = new BottomDock(this.bottomDockHost, {
@@ -158,12 +196,43 @@ class GlobalNetOpsApp {
       onCollapseChange: (collapsed) => this.inspector.setDockCollapsed(collapsed),
     });
 
+    this.sideCockpit = new SideCockpit(
+      document.getElementById('left-rail')!,
+      document.getElementById('right-panel')!,
+      document.getElementById('mobile-tool-sheet')!,
+      {
+        onModeChange: (mode) => this.setMode(mode),
+        onToggleAllCables: () => this.toggleAllCables(),
+        onToggleTerrestrial: () => this.toggleTerrestrial(),
+        onToggleStarlink: () => this.toggleStarlink(),
+        onReset: () => this.resetSimulation(),
+        onToggleFullscreen: () => void this.toggleFullscreen(),
+        onOpenSettings: () => this.settingsDrawer.setOpen(true, this.settings, this.isFullscreen),
+        onSelectRightTab: (tab) => this.selectRightTab(tab),
+        onCloseMobilePanel: () => {
+          this.mobilePanelOpen = false;
+          this.globePickTarget = null;
+          this.refreshUI();
+        },
+        onToggleCut: (target) => this.toggleCutFromInspector(target),
+        onSetTraceNode: (which, nodeId) => this.setTraceEndpoint(which, nodeId),
+        onRunTracePreset: (fromId, toId) => this.runTraceroute(fromId, toId, true),
+        onClearTrace: () => this.clearTraceroute(),
+        onStartGlobePick: (which) => this.startGlobePick(which),
+        onSearchQueryChange: (q) => this.handleSearchQuery(q),
+        onSelectSearchResult: (item) => this.handleSelectSearchResult(item),
+        onSelectCameraPreset: (preset) => this.flyToCameraPreset(preset),
+        onInspectStarlinkBackup: () => this.inspectFirstStarlinkBackup(),
+      }
+    );
+
     this.settingsDrawer = new SettingsDrawer(document.getElementById('settings-drawer')!, {
       onClose: () => this.settingsDrawer.setOpen(false, this.settings, this.isFullscreen),
       onStarlinkPresetChange: (preset) => this.setStarlinkPreset(preset),
       onToggleBloom: () => this.toggleBloom(),
       onToggleHighDpi: () => this.toggleHighDpi(),
       onToggleAutoRotate: () => this.toggleAutoRotate(),
+      onToggleLabels: () => this.toggleLabels(),
       onToggleFullscreen: () => void this.toggleFullscreen(),
       onTriggerScenario: (id) => this.runScenario(id),
       onResetAll: () => {
@@ -172,11 +241,17 @@ class GlobalNetOpsApp {
       },
     });
 
-    // 6. Wire FailureManager -> 3D Layers & HUD
+    // Initial search recommendations (top Mega-IXPs & Ultra cables)
+    this.searchResults = this.computeSearchResults('');
+
+    // 6. Wire FailureManager -> 3D Layers, Live Traceroute Re-Calculation & HUD
     this.failureManager.subscribe((snapshot) => {
       this.subseaLayer.syncSimulationState(snapshot.edgeStates);
       this.terrestrialLayer.syncSimulationState(snapshot.edgeStates, snapshot.failedNodes);
       this.starlinkLayer.syncBackupLinks(snapshot.starlinkBackups);
+      if (this.activeTraceroute) {
+        this.recomputeActiveTraceroute();
+      }
       this.refreshUI();
     });
 
@@ -187,12 +262,17 @@ class GlobalNetOpsApp {
     void this.coastlinesLayer.loadAsync();
     void this.subseaLayer.loadCatalogAsync((count) => {
       this.failureManager.setTotalCatalogCables(count);
+      if (this.searchQuery) {
+        this.searchResults = this.computeSearchResults(this.searchQuery);
+        this.sideCockpit.updateSearchResultsOnly(this.searchResults);
+      }
     });
 
     // 8. Responsive Resize & Fullscreen Change Handling
     const ro = new ResizeObserver(() => this.handleResize());
     ro.observe(this.canvasHost);
     window.addEventListener('resize', () => this.handleResize());
+
     const syncFs = () => {
       const fsEl =
         document.fullscreenElement ||
@@ -200,6 +280,7 @@ class GlobalNetOpsApp {
       this.isFullscreen = Boolean(fsEl) || this.zenFullscreen;
       if (!fsEl && !this.zenFullscreen) {
         this.bottomDockHost.style.display = '';
+        this.topHudHost.removeAttribute('data-zen');
       }
       this.settingsDrawer.render(this.settings, this.isFullscreen);
       this.refreshUI();
@@ -231,10 +312,32 @@ class GlobalNetOpsApp {
 
   private setMode(mode: InteractionMode): void {
     this.mode = mode;
+    this.globePickTarget = null;
     this.refreshUI();
     if (mode === 'cut') {
       this.showToast('⚓ Kappen-Modus: Tippe auf Seekabel, Land-Trasse oder IXP-Knoten', 'danger');
     }
+  }
+
+  private openToolPanel(tab: 'traceroute' | 'search'): void {
+    this.clearInspection();
+    if (this.mobilePanelOpen && this.rightMode === tab) {
+      this.mobilePanelOpen = false;
+    } else {
+      this.rightMode = tab;
+      this.mobilePanelOpen = true;
+    }
+    this.refreshUI();
+  }
+
+  private selectRightTab(tab: RightPanelMode): void {
+    this.rightMode = tab;
+    this.globePickTarget = null;
+    if (tab === 'overview') {
+      this.clearInspection();
+      return;
+    }
+    this.refreshUI();
   }
 
   private toggleAllCables(): void {
@@ -256,6 +359,9 @@ class GlobalNetOpsApp {
     this.settings.showStarlink = !this.settings.showStarlink;
     this.starlinkLayer.setEnabled(this.settings.showStarlink);
     this.failureManager.setStarlinkEnabled(this.settings.showStarlink);
+    if (this.activeTraceroute) {
+      this.recomputeActiveTraceroute();
+    }
     this.refreshUI();
     if (this.settings.showStarlink) {
       this.showToast(
@@ -273,27 +379,33 @@ class GlobalNetOpsApp {
       this.starlinkLayer.setEnabled(true);
       this.failureManager.setStarlinkEnabled(true);
     }
-    this.settingsDrawer.render(this.settings);
+    this.settingsDrawer.render(this.settings, this.isFullscreen);
     this.refreshUI();
     this.showToast(`🛰️ Starlink-Shells aktualisiert: ${preset.toLocaleString('de-DE')} Satelliten`, 'magenta');
   }
 
   private toggleBloom(): void {
     this.settings.bloomEnabled = !this.settings.bloomEnabled;
-    this.settingsDrawer.render(this.settings);
+    this.settingsDrawer.render(this.settings, this.isFullscreen);
   }
 
   private toggleHighDpi(): void {
     this.settings.highDpi = !this.settings.highDpi;
     this.applyPixelRatio();
     this.handleResize();
-    this.settingsDrawer.render(this.settings);
+    this.settingsDrawer.render(this.settings, this.isFullscreen);
   }
 
   private toggleAutoRotate(): void {
     this.settings.autoRotate = !this.settings.autoRotate;
     this.cameraRig.autoRotate = this.settings.autoRotate;
-    this.settingsDrawer.render(this.settings);
+    this.settingsDrawer.render(this.settings, this.isFullscreen);
+  }
+
+  private toggleLabels(): void {
+    this.settings.showLabels = !this.settings.showLabels;
+    this.labelOverlay.setEnabled(this.settings.showLabels);
+    this.settingsDrawer.render(this.settings, this.isFullscreen);
   }
 
   private resetSimulation(): void {
@@ -303,6 +415,277 @@ class GlobalNetOpsApp {
     this.showToast('✅ Alle Leitungen & IXP-Knoten wiederhergestellt', 'ok');
   }
 
+  // ==================== LIVE TRACEROUTE (A -> B) ====================
+  private startGlobePick(which: 'from' | 'to'): void {
+    this.globePickTarget = which;
+    if (!this.settings.showTerrestrial) {
+      this.settings.showTerrestrial = true;
+      this.terrestrialLayer.setEnabled(true);
+    }
+    this.mobilePanelOpen = false;
+    this.refreshUI();
+    this.showToast(
+      `🎯 Tippe einen IXP-Knoten auf dem Globus an für ${which === 'from' ? 'Start A' : 'Ziel B'}`,
+      'ok'
+    );
+  }
+
+  private setTraceEndpoint(which: 'from' | 'to', nodeId: string): void {
+    if (which === 'from') {
+      this.traceFromId = nodeId;
+      if (this.traceToId === nodeId) {
+        this.traceToId = nodeId === 'fra' ? 'tyo' : 'fra';
+      }
+    } else {
+      this.traceToId = nodeId;
+      if (this.traceFromId === nodeId) {
+        this.traceFromId = nodeId === 'tyo' ? 'fra' : 'tyo';
+      }
+    }
+    this.globePickTarget = null;
+    this.rightMode = 'traceroute';
+    this.mobilePanelOpen = true;
+    this.clearInspection();
+    this.runTraceroute(this.traceFromId, this.traceToId, true);
+  }
+
+  private runTraceroute(fromId: string, toId: string, flyCamera: boolean): void {
+    this.traceFromId = fromId;
+    this.traceToId = toId;
+    this.rightMode = 'traceroute';
+    this.recomputeActiveTraceroute();
+
+    if (flyCamera && this.activeTraceroute) {
+      const a = this.activeTraceroute.fromNode;
+      const b = this.activeTraceroute.toNode;
+      // Fly camera smoothly toward the midpoint of A and B
+      const midLat = (a.lat + b.lat) * 0.5;
+      let dLon = b.lon - a.lon;
+      if (dLon > 180) dLon -= 360;
+      if (dLon < -180) dLon += 360;
+      let midLon = a.lon + dLon * 0.5;
+      if (midLon > 180) midLon -= 360;
+      if (midLon < -180) midLon += 360;
+      this.cameraRig.flyTo(midLat, midLon, 2.55);
+    }
+
+    this.refreshUI();
+  }
+
+  private recomputeActiveTraceroute(): void {
+    const res = this.tracerouteEngine.compute(
+      this.traceFromId,
+      this.traceToId,
+      this.failureManager.snapshot,
+      this.settings.showStarlink
+    );
+    this.activeTraceroute = res;
+    this.tracerouteLayer.setRoute(res);
+    const dim = Boolean(res && res.reachable);
+    this.subseaLayer.setDimmed(dim);
+    this.terrestrialLayer.setDimmed(dim);
+  }
+
+  private clearTraceroute(): void {
+    this.activeTraceroute = null;
+    this.globePickTarget = null;
+    this.tracerouteLayer.setRoute(null);
+    this.subseaLayer.setDimmed(false);
+    this.terrestrialLayer.setDimmed(false);
+    this.refreshUI();
+  }
+
+  // ==================== GLOBAL NOC SEARCH & CAMERA PRESETS ====================
+  private handleSearchQuery(query: string): void {
+    this.searchQuery = query;
+    this.searchResults = this.computeSearchResults(query);
+    this.sideCockpit.updateSearchResultsOnly(this.searchResults);
+  }
+
+  private computeSearchResults(rawQuery: string): SearchResultItem[] {
+    const q = rawQuery.trim().toLowerCase();
+    const out: SearchResultItem[] = [];
+
+    if (!q) {
+      // Curated quick hits when search box is empty
+      for (const id of ['fra', 'lon', 'ash', 'tyo', 'sin', 'sao']) {
+        const n = IXP_NODE_MAP.get(id);
+        if (n) {
+          out.push({
+            kind: 'ixp',
+            id: n.id,
+            title: n.name,
+            subtitle: `${n.city}, ${n.country} · ${n.peakTrafficTbps} Tbps Peak`,
+            badge: 'IXP',
+            color: '#FFB020',
+            lat: n.lat,
+            lon: n.lon,
+          });
+        }
+      }
+      for (const id of ['amitie', 'seamewe-6', '2africa-east', 'bifrost']) {
+        const bb = SUBSEA_BACKBONE_MAP.get(id);
+        if (bb) {
+          const mid = bb.waypoints[Math.floor(bb.waypoints.length / 2)];
+          out.push({
+            kind: 'subsea-backbone',
+            id: bb.id,
+            title: bb.name,
+            subtitle: `${bb.region} · ${bb.capacityTbps} Tbps`,
+            badge: 'Backbone',
+            color: TIER_COLORS[bb.tier],
+            lat: mid[0],
+            lon: mid[1],
+          });
+        }
+      }
+      return out;
+    }
+
+    // 1. Search 103 IXP & CLS nodes
+    for (const n of IXP_NODES) {
+      if (
+        n.name.toLowerCase().includes(q) ||
+        n.city.toLowerCase().includes(q) ||
+        n.country.toLowerCase().includes(q) ||
+        n.region.toLowerCase().includes(q)
+      ) {
+        out.push({
+          kind: 'ixp',
+          id: n.id,
+          title: n.name,
+          subtitle: `${n.city}, ${n.country}`,
+          badge: n.tier === 'cls' ? 'CLS' : 'IXP',
+          color: n.tier === 'cls' ? '#22d3ee' : '#FFB020',
+          lat: n.lat,
+          lon: n.lon,
+        });
+      }
+    }
+
+    // 2. Search 38 major subsea backbones
+    for (const bb of SUBSEA_BACKBONES) {
+      if (
+        bb.name.toLowerCase().includes(q) ||
+        bb.region.toLowerCase().includes(q) ||
+        bb.owners.toLowerCase().includes(q) ||
+        bb.landingPoints.some((lp) => lp.toLowerCase().includes(q))
+      ) {
+        const mid = bb.waypoints[Math.floor(bb.waypoints.length / 2)];
+        out.push({
+          kind: 'subsea-backbone',
+          id: bb.id,
+          title: bb.name,
+          subtitle: `${bb.region} · ${bb.capacityTbps} Tbps`,
+          badge: 'Seekabel',
+          color: TIER_COLORS[bb.tier],
+          lat: mid[0],
+          lon: mid[1],
+        });
+      }
+    }
+
+    // 3. Search 54 terrestrial corridors
+    for (const corr of TERRESTRIAL_CORRIDORS) {
+      if (
+        corr.name.toLowerCase().includes(q) ||
+        corr.region.toLowerCase().includes(q) ||
+        corr.operator.toLowerCase().includes(q)
+      ) {
+        const mid = corr.waypoints[Math.floor(corr.waypoints.length / 2)];
+        out.push({
+          kind: 'terrestrial',
+          id: corr.id,
+          title: corr.name,
+          subtitle: `${corr.region} · ${corr.capacityTbps} Tbps`,
+          badge: 'Land',
+          color: '#FFB020',
+          lat: mid[0],
+          lon: mid[1],
+        });
+      }
+    }
+
+    // 4. Search all 736 TeleGeography catalog cables
+    for (const cat of this.subseaLayer.getCatalogCables()) {
+      if (cat.name.toLowerCase().includes(q) || cat.region.toLowerCase().includes(q)) {
+        out.push({
+          kind: 'subsea-catalog',
+          id: cat.id,
+          title: cat.name,
+          subtitle: `${cat.region} · ~${cat.estimatedTbps} Tbps · ${cat.lengthKm.toLocaleString('de-DE')} km`,
+          badge: 'Katalog',
+          color: TIER_COLORS[cat.tier],
+          lat: cat.midpoint.lat,
+          lon: cat.midpoint.lon,
+          catalogCable: cat,
+        });
+        if (out.length >= 24) break;
+      }
+    }
+
+    return out.slice(0, 20);
+  }
+
+  private handleSelectSearchResult(item: SearchResultItem): void {
+    this.mobilePanelOpen = false;
+    this.cameraRig.flyTo(item.lat, item.lon, item.kind === 'ixp' ? 1.72 : 2.1);
+
+    if (item.kind === 'ixp') {
+      if (!this.settings.showTerrestrial) {
+        this.settings.showTerrestrial = true;
+        this.terrestrialLayer.setEnabled(true);
+      }
+      const node = IXP_NODE_MAP.get(item.id);
+      if (node) {
+        this.setSelectedVisuals(null, node.id, null);
+        this.inspectedRef = { type: 'ixp', id: node.id };
+        this.rightMode = 'inspector';
+        this.refreshUI();
+      }
+    } else if (item.kind === 'subsea-backbone') {
+      const bb = SUBSEA_BACKBONE_MAP.get(item.id);
+      if (bb) {
+        this.setSelectedVisuals(bb.id, null, null);
+        this.inspectedRef = { type: 'subsea-backbone', id: bb.id };
+        this.rightMode = 'inspector';
+        this.refreshUI();
+      }
+    } else if (item.kind === 'terrestrial') {
+      if (!this.settings.showTerrestrial) {
+        this.settings.showTerrestrial = true;
+        this.terrestrialLayer.setEnabled(true);
+      }
+      const corr = TERRESTRIAL_CORRIDOR_MAP.get(item.id);
+      if (corr) {
+        this.setSelectedVisuals(null, corr.id, null);
+        this.inspectedRef = { type: 'terrestrial', id: corr.id };
+        this.rightMode = 'inspector';
+        this.refreshUI();
+      }
+    } else if (item.kind === 'subsea-catalog' && item.catalogCable) {
+      if (!this.settings.showAllCables) {
+        this.settings.showAllCables = true;
+        this.subseaLayer.setShowAllCables(true);
+      }
+      this.setSelectedVisuals(null, null, null);
+      this.inspectedRef = {
+        type: 'subsea-catalog',
+        id: item.catalogCable.id,
+        catalogCable: item.catalogCable,
+      };
+      this.rightMode = 'inspector';
+      this.refreshUI();
+    }
+  }
+
+  private flyToCameraPreset(preset: CameraPreset): void {
+    this.mobilePanelOpen = false;
+    this.cameraRig.flyTo(preset.lat, preset.lon, preset.distance);
+    this.refreshUI();
+  }
+
+  // ==================== FULLSCREEN & DISASTER SCENARIOS ====================
   private async toggleFullscreen(): Promise<void> {
     const doc = document as Document & {
       webkitFullscreenElement?: Element | null;
@@ -324,6 +707,7 @@ class GlobalNetOpsApp {
       this.zenFullscreen = false;
       this.isFullscreen = false;
       this.bottomDockHost.style.display = '';
+      this.topHudHost.removeAttribute('data-zen');
       this.settingsDrawer.render(this.settings, this.isFullscreen);
       this.refreshUI();
       return;
@@ -333,17 +717,16 @@ class GlobalNetOpsApp {
       this.zenFullscreen = false;
       this.isFullscreen = false;
       this.bottomDockHost.style.display = '';
+      this.topHudHost.removeAttribute('data-zen');
       this.settingsDrawer.render(this.settings, this.isFullscreen);
       this.refreshUI();
       return;
     }
 
-    // Close settings drawer when entering fullscreen for immediate full canvas view
     if (this.settingsDrawer.isOpen) {
       this.settingsDrawer.setOpen(false, this.settings, true);
     }
 
-    // Try native browser Fullscreen API first (Chrome/Edge/Android/Firefox/Desktop)
     const canNativeFs = Boolean(root.requestFullscreen || root.webkitRequestFullscreen);
     if (canNativeFs) {
       try {
@@ -360,11 +743,12 @@ class GlobalNetOpsApp {
       }
     }
 
-    // Clean Zen-Fullscreen fallback (e.g., iOS Safari tab): hides HUD & Dock for 100% pure 3D globe
     this.zenFullscreen = true;
     this.isFullscreen = true;
+    this.mobilePanelOpen = false;
     this.clearInspection();
     this.bottomDockHost.style.display = 'none';
+    this.topHudHost.setAttribute('data-zen', 'true');
     this.refreshUI();
     this.showToast('⛶ Kino-Vollbild aktiv (Tipp: Als App zum Startbildschirm für natives Vollbild)', 'ok');
   }
@@ -399,15 +783,21 @@ class GlobalNetOpsApp {
     const backups = this.failureManager.snapshot.starlinkBackups;
     if (backups.length === 0) return;
     const bk = backups[0];
+    this.mobilePanelOpen = false;
     this.setSelectedVisuals(null, null, bk.id);
     this.inspectedRef = { type: 'starlink-backup', id: bk.id, backup: bk };
-    this.inspector.render(this.buildStarlinkTarget(bk));
+    this.rightMode = 'inspector';
+    this.refreshUI();
   }
 
   private clearInspection(): void {
     this.inspectedRef = null;
     this.setSelectedVisuals(null, null, null);
     this.inspector.hide();
+    if (this.rightMode === 'inspector') {
+      this.rightMode = 'overview';
+    }
+    this.refreshUI();
   }
 
   private setSelectedVisuals(
@@ -423,10 +813,7 @@ class GlobalNetOpsApp {
     this.terrestrialLayer.syncSimulationState(snap.edgeStates, snap.failedNodes);
   }
 
-  /**
-   * Unified Tap Hit-Testing across Starlink ISL Bridges, IXP/CLS Nodes,
-   * 38 Major Subsea Backbones, 54 Terrestrial Corridors, and 736 TeleGeography Cables.
-   */
+  // ==================== UNIFIED TAP RAYCASTING ====================
   private handleTap(clientX: number, clientY: number): void {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
@@ -435,24 +822,43 @@ class GlobalNetOpsApp {
     );
     this.raycaster.setFromCamera(ndc, this.camera);
 
+    const surfaceHit = new THREE.Vector3();
+    const hitEarth = this.raycaster.ray.intersectSphere(this.earthSphere, surfaceHit);
+
+    // Special mode: Picking Start A or Target B IXP directly on the 3D globe!
+    if (this.globePickTarget && hitEarth) {
+      const terrHit = this.terrestrialLayer.hitTest(surfaceHit, this.cameraRig.distance);
+      if (terrHit?.kind === 'ixp' && terrHit.node) {
+        this.setTraceEndpoint(this.globePickTarget, terrHit.node.id);
+        return;
+      }
+      // Fallback: snap to nearest IXP within generous touch cone
+      const nearest = this.findNearestIxpToPoint(surfaceHit, 0.12);
+      if (nearest) {
+        this.setTraceEndpoint(this.globePickTarget, nearest.id);
+        return;
+      }
+      this.showToast('Kein IXP-Knoten getroffen — tippe auf einen orange/cyan Punkt', 'amber');
+      return;
+    }
+
     // 1. Check elevated Starlink Laser Backup Bridges first (orbit altitude 550 km)
     if (this.settings.showStarlink && this.mode === 'info') {
       const slHit = this.starlinkLayer.hitTestBackup(this.raycaster.ray, this.cameraRig.distance);
       if (slHit) {
+        this.mobilePanelOpen = false;
         this.setSelectedVisuals(null, null, slHit.backup.id);
         this.inspectedRef = {
           type: 'starlink-backup',
           id: slHit.backup.id,
           backup: slHit.backup,
         };
-        this.inspector.render(this.buildStarlinkTarget(slHit.backup));
+        this.rightMode = 'inspector';
+        this.refreshUI();
         return;
       }
     }
 
-    // 2. Intersect ray with Earth unit sphere
-    const surfaceHit = new THREE.Vector3();
-    const hitEarth = this.raycaster.ray.intersectSphere(this.earthSphere, surfaceHit);
     if (!hitEarth) {
       this.clearInspection();
       return;
@@ -462,7 +868,6 @@ class GlobalNetOpsApp {
     const terrHit = this.terrestrialLayer.hitTest(surfaceHit, camDist);
     const subHit = this.subseaLayer.hitTest(surfaceHit, camDist, this.settings.showAllCables);
 
-    // Priority: Visible IXP Node -> Major Subsea Backbone -> Terrestrial Corridor -> Catalog Cable
     if (terrHit?.kind === 'ixp' && terrHit.node) {
       this.onEntityTapped('ixp', terrHit.node);
       return;
@@ -491,14 +896,36 @@ class GlobalNetOpsApp {
       return;
     }
 
-    // Tapped empty ocean/land -> close inspector cleanly
     this.clearInspection();
+  }
+
+  private findNearestIxpToPoint(surfacePoint: THREE.Vector3, maxDist: number): IxpNode | null {
+    let best: IxpNode | null = null;
+    let bestD = maxDist;
+    const tmp = new THREE.Vector3();
+    for (const n of IXP_NODES) {
+      const phi = ((90 - n.lat) * Math.PI) / 180;
+      const theta = ((n.lon + 180) * Math.PI) / 180;
+      tmp.set(
+        -Math.sin(phi) * Math.cos(theta),
+        Math.cos(phi),
+        Math.sin(phi) * Math.sin(theta)
+      );
+      const d = tmp.distanceTo(surfacePoint);
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
   }
 
   private onEntityTapped(
     kind: 'ixp' | 'subsea-backbone' | 'terrestrial' | 'subsea-catalog',
     entity: IxpNode | SubseaBackbone | TerrestrialCorridor | BackgroundCableMeta
   ): void {
+    this.mobilePanelOpen = false;
+
     if (this.mode === 'cut') {
       if (kind === 'subsea-backbone') {
         const bb = entity as SubseaBackbone;
@@ -511,7 +938,7 @@ class GlobalNetOpsApp {
         );
         this.setSelectedVisuals(bb.id, null, null);
         this.inspectedRef = { type: 'subsea-backbone', id: bb.id };
-        this.inspector.render(this.buildBackboneTarget(bb));
+        if (!this.activeTraceroute) this.rightMode = 'inspector';
       } else if (kind === 'terrestrial') {
         const corr = entity as TerrestrialCorridor;
         const failed = this.failureManager.toggleTerrestrialFailure(corr.id);
@@ -523,7 +950,7 @@ class GlobalNetOpsApp {
         );
         this.setSelectedVisuals(null, corr.id, null);
         this.inspectedRef = { type: 'terrestrial', id: corr.id };
-        this.inspector.render(this.buildTerrestrialTarget(corr));
+        if (!this.activeTraceroute) this.rightMode = 'inspector';
       } else if (kind === 'ixp') {
         const node = entity as IxpNode;
         const failed = this.failureManager.toggleNodeFailure(node.id);
@@ -535,7 +962,7 @@ class GlobalNetOpsApp {
         );
         this.setSelectedVisuals(null, node.id, null);
         this.inspectedRef = { type: 'ixp', id: node.id };
-        this.inspector.render(this.buildIxpTarget(node));
+        if (!this.activeTraceroute) this.rightMode = 'inspector';
       } else if (kind === 'subsea-catalog') {
         const cat = entity as BackgroundCableMeta;
         const failed = this.subseaLayer.toggleCatalogCableCut(cat);
@@ -547,8 +974,9 @@ class GlobalNetOpsApp {
           failed ? 'danger' : 'ok'
         );
         this.inspectedRef = { type: 'subsea-catalog', id: cat.id, catalogCable: cat };
-        this.inspector.render(this.buildCatalogTarget(cat));
+        if (!this.activeTraceroute) this.rightMode = 'inspector';
       }
+      this.refreshUI();
       return;
     }
 
@@ -557,23 +985,21 @@ class GlobalNetOpsApp {
       const bb = entity as SubseaBackbone;
       this.setSelectedVisuals(bb.id, null, null);
       this.inspectedRef = { type: 'subsea-backbone', id: bb.id };
-      this.inspector.render(this.buildBackboneTarget(bb));
     } else if (kind === 'terrestrial') {
       const corr = entity as TerrestrialCorridor;
       this.setSelectedVisuals(null, corr.id, null);
       this.inspectedRef = { type: 'terrestrial', id: corr.id };
-      this.inspector.render(this.buildTerrestrialTarget(corr));
     } else if (kind === 'ixp') {
       const node = entity as IxpNode;
       this.setSelectedVisuals(null, node.id, null);
       this.inspectedRef = { type: 'ixp', id: node.id };
-      this.inspector.render(this.buildIxpTarget(node));
     } else if (kind === 'subsea-catalog') {
       const cat = entity as BackgroundCableMeta;
       this.setSelectedVisuals(null, null, null);
       this.inspectedRef = { type: 'subsea-catalog', id: cat.id, catalogCable: cat };
-      this.inspector.render(this.buildCatalogTarget(cat));
     }
+    this.rightMode = 'inspector';
+    this.refreshUI();
   }
 
   private toggleCutFromInspector(target: InspectableTarget): void {
@@ -610,6 +1036,32 @@ class GlobalNetOpsApp {
         failed ? 'danger' : 'ok'
       );
     }
+  }
+
+  private resolveCurrentTarget(): InspectableTarget | null {
+    if (!this.inspectedRef) return null;
+    if (this.inspectedRef.type === 'subsea-backbone') {
+      const bb = SUBSEA_BACKBONE_MAP.get(this.inspectedRef.id);
+      return bb ? this.buildBackboneTarget(bb) : null;
+    }
+    if (this.inspectedRef.type === 'terrestrial') {
+      const corr = TERRESTRIAL_CORRIDOR_MAP.get(this.inspectedRef.id);
+      return corr ? this.buildTerrestrialTarget(corr) : null;
+    }
+    if (this.inspectedRef.type === 'ixp') {
+      const node = IXP_NODE_MAP.get(this.inspectedRef.id);
+      return node ? this.buildIxpTarget(node) : null;
+    }
+    if (this.inspectedRef.type === 'subsea-catalog' && this.inspectedRef.catalogCable) {
+      return this.buildCatalogTarget(this.inspectedRef.catalogCable);
+    }
+    if (this.inspectedRef.type === 'starlink-backup') {
+      const updated = this.failureManager.snapshot.starlinkBackups.find(
+        (b) => b.id === this.inspectedRef?.id
+      );
+      return updated ? this.buildStarlinkTarget(updated) : null;
+    }
+    return null;
   }
 
   private buildBackboneTarget(bb: SubseaBackbone): InspectableTarget {
@@ -770,6 +1222,7 @@ class GlobalNetOpsApp {
     return {
       type: 'ixp',
       id: node.id,
+      nodeId: node.id,
       title: node.name,
       subtitle: `${node.city}, ${node.country} · ${tierName}`,
       tierLabel: tierName.toUpperCase(),
@@ -838,31 +1291,39 @@ class GlobalNetOpsApp {
 
   private refreshUI(): void {
     const snap = this.failureManager.snapshot;
-    this.topHud.render(snap, this.mode, this.isFullscreen, this.zenFullscreen);
-    this.bottomDock.render(this.mode, this.settings, snap.totalFailureCount);
-
-    // Keep open InspectorSheet live-synced when simulation state changes!
-    if (this.inspectedRef) {
-      if (this.inspectedRef.type === 'subsea-backbone') {
-        const bb = SUBSEA_BACKBONE_MAP.get(this.inspectedRef.id);
-        if (bb) this.inspector.render(this.buildBackboneTarget(bb));
-      } else if (this.inspectedRef.type === 'terrestrial') {
-        const corr = TERRESTRIAL_CORRIDOR_MAP.get(this.inspectedRef.id);
-        if (corr) this.inspector.render(this.buildTerrestrialTarget(corr));
-      } else if (this.inspectedRef.type === 'ixp') {
-        const node = IXP_NODE_MAP.get(this.inspectedRef.id);
-        if (node) this.inspector.render(this.buildIxpTarget(node));
-      } else if (this.inspectedRef.type === 'subsea-catalog' && this.inspectedRef.catalogCable) {
-        this.inspector.render(this.buildCatalogTarget(this.inspectedRef.catalogCable));
-      } else if (this.inspectedRef.type === 'starlink-backup') {
-        const updated = snap.starlinkBackups.find((b) => b.id === this.inspectedRef?.id);
-        if (updated) {
-          this.inspector.render(this.buildStarlinkTarget(updated));
-        } else {
-          this.clearInspection();
-        }
-      }
+    const inspectedTarget = this.resolveCurrentTarget();
+    if (!inspectedTarget && this.inspectedRef) {
+      this.inspectedRef = null;
     }
+
+    // Portrait Mobile HUD & Dock & Inspector
+    this.topHud.render(
+      snap,
+      this.mode,
+      this.isFullscreen,
+      this.zenFullscreen,
+      Boolean(this.activeTraceroute)
+    );
+    this.bottomDock.render(this.mode, this.settings, snap.totalFailureCount);
+    this.inspector.render(this.mobilePanelOpen ? null : inspectedTarget);
+
+    // Landscape / Tablet / Desktop Left & Right Cockpit + Mobile Traceroute/Search Sheet
+    this.sideCockpit.render({
+      snapshot: snap,
+      mode: this.mode,
+      settings: this.settings,
+      isFullscreen: this.isFullscreen,
+      zenFullscreen: this.zenFullscreen,
+      rightMode: this.rightMode,
+      mobilePanelOpen: this.mobilePanelOpen,
+      inspectedTarget,
+      traceroute: this.activeTraceroute,
+      traceFromId: this.traceFromId,
+      traceToId: this.traceToId,
+      globePickTarget: this.globePickTarget,
+      searchQuery: this.searchQuery,
+      searchResults: this.searchResults,
+    });
   }
 
   private showToast(message: string, tone: 'ok' | 'danger' | 'amber' | 'magenta'): void {
@@ -879,7 +1340,6 @@ class GlobalNetOpsApp {
     el.className = `animate-toast noc-glass rounded-xl border px-3.5 py-2 text-xs font-medium text-center shadow-xl ${toneCls}`;
     el.textContent = message;
 
-    // Limit visible toasts to 2 so mobile screen stays clean
     while (this.toastHost.children.length >= 2) {
       this.toastHost.firstElementChild?.remove();
     }
@@ -905,12 +1365,25 @@ class GlobalNetOpsApp {
     this.subseaLayer.update(elapsed, dt);
     this.terrestrialLayer.update(elapsed, dt, camDist);
     this.starlinkLayer.update(elapsed, dt, camDist);
+    this.tracerouteLayer.update(elapsed);
 
     if (this.settings.bloomEnabled) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+
+    // Update Smart-LOD 3D screen-projected labels (throttled cleanly to ~30 Hz)
+    this.labelOverlay.update(
+      this.camera,
+      camDist,
+      this.canvasHost.clientWidth || window.innerWidth,
+      this.canvasHost.clientHeight || window.innerHeight,
+      this.failureManager.snapshot,
+      this.activeTraceroute,
+      this.settings.showTerrestrial,
+      this.zenFullscreen
+    );
   };
 }
 

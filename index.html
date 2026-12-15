@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-title" content="NET-OPS" />
     <meta
       name="description"
-      content="GLOBAL NET-OPS: Interaktive 3D-Visualisierung des weltweiten Internets mit 700+ Unterseekabeln, terrestrischem IXP-Netz, 6.500+ Starlink LEO-Satelliten und Live-Störungssimulation."
+      content="GLOBAL NET-OPS: Interaktive 3D-Visualisierung des weltweiten Internets mit 736+ Unterseekabeln, terrestrischem IXP-Netz, 6.500+ Starlink LEO-Satelliten, Live-Traceroute & Störungssimulation."
     />
     <title>GLOBAL NET-OPS — 3D Internet Topology</title>
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
@@ -31,9 +31,29 @@
         class="absolute inset-0 w-full h-full touch-none"
         aria-label="Interaktiver 3D-Globus des globalen Internets"
       ></div>
-      <header id="top-hud" class="pointer-events-none fixed top-0 inset-x-0 z-20"></header>
-      <aside id="inspector-sheet" class="pointer-events-none fixed z-30 inset-x-0 bottom-0"></aside>
-      <nav id="bottom-dock" class="pointer-events-none fixed bottom-0 inset-x-0 z-25"></nav>
+      <div
+        id="label-overlay"
+        class="pointer-events-none fixed inset-0 z-10 overflow-hidden"
+        aria-hidden="true"
+      ></div>
+
+      <!-- Landscape / Tablet / Desktop: Left Control Rail & Right Info/Traceroute/Search Panel -->
+      <aside
+        id="left-rail"
+        class="noc-cockpit-only pointer-events-none fixed left-3 top-1/2 -translate-y-1/2 z-25"
+      ></aside>
+      <aside
+        id="right-panel"
+        class="noc-cockpit-only pointer-events-none fixed right-3 top-1/2 -translate-y-1/2 z-25"
+      ></aside>
+
+      <!-- Portrait Mobile: Compact Top HUD, Bottom Sheets & Bottom Dock -->
+      <header id="top-hud" class="noc-portrait-only pointer-events-none fixed top-0 inset-x-0 z-20"></header>
+      <aside id="inspector-sheet" class="noc-portrait-only pointer-events-none fixed z-30 inset-x-0 bottom-0"></aside>
+      <aside id="mobile-tool-sheet" class="noc-portrait-only pointer-events-none fixed z-30 inset-x-0 bottom-0"></aside>
+      <nav id="bottom-dock" class="noc-portrait-only pointer-events-none fixed bottom-0 inset-x-0 z-25"></nav>
+
+      <!-- Global Settings Modal & Toasts -->
       <aside id="settings-drawer" class="pointer-events-none fixed inset-0 z-40"></aside>
       <div
         id="toast-host"

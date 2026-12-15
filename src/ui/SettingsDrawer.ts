@@ -7,6 +7,7 @@ export interface SettingsDrawerCallbacks {
   onToggleBloom: () => void;
   onToggleHighDpi: () => void;
   onToggleAutoRotate: () => void;
+  onToggleLabels: () => void;
   onToggleFullscreen: () => void;
   onTriggerScenario: (id: DisasterScenarioId) => void;
   onResetAll: () => void;
@@ -79,12 +80,12 @@ export class SettingsDrawer {
       >
         <div
           id="settings-panel"
-          class="noc-glass-strong rounded-2xl w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden"
+          class="noc-glass-strong rounded-2xl w-full max-w-lg max-h-[88dvh] flex flex-col overflow-hidden"
         >
           <div class="px-4 py-3 border-b border-slate-700/60 flex items-center justify-between">
             <div>
-              <h2 class="text-sm font-bold tracking-wide text-slate-100">NOC Einstellungen & Szenarien</h2>
-              <p class="text-[11px] text-slate-400">Katastrophen-Vorwahlen, Vollbild, Starlink & Legende</p>
+              <h2 class="text-sm font-bold tracking-wide text-slate-100">NOC Einstellungen, Szenarien & Anleitung</h2>
+              <p class="text-[11px] text-slate-400">Katastrophen-Vorwahlen, Kurzhilfe, Vollbild, 3D-Labels & Starlink</p>
             </div>
             <button
               id="settings-close-btn"
@@ -97,6 +98,22 @@ export class SettingsDrawer {
           </div>
 
           <div class="p-4 space-y-4 noc-scroll text-xs">
+            <!-- USER GUIDE / BEDIENUNGSANLEITUNG -->
+            <section class="space-y-2">
+              <h3 class="font-mono-tech text-[10px] uppercase tracking-widest text-emerald-300">
+                📖 Anleitung & Kurzhilfe
+              </h3>
+              <div class="rounded-xl bg-slate-900/75 border border-emerald-500/25 p-3 space-y-2 text-[11px] text-slate-300 leading-snug">
+                ${guideStep('🌍', 'Navigation & Zoom', '1 Finger / Maus ziehen dreht den Globus mit sanfter Trägheit; 2 Finger Pinch oder Mausrad zoomt stufenlos bis auf Meerengen (Suez, Sizilien, Malakka). Im Querformat/Desktop sitzen alle Werkzeuge links und alle Live-Infos rechts neben dem Globus.')}
+                ${guideStep('🔍', 'Info-Modus', 'Tippe auf eines der 736+ Seekabel, eine Land-Trasse oder einen IXP-Knoten für Kapazität, Länge, Betreiber und aktuelle Live-Auslastung.')}
+                ${guideStep('⚓', 'Kappen-Modus (Störungssimulation)', 'Im Kappen-Modus trennt jeder Tipp Seekabel („Schiffsanker“), Land-Trassen („Baggerbiss“) oder ganze IXP-Rechenzentren. Erneutes Antippen repariert die Leitung wieder. Überlastete Ersatzrouten färben sich live Gelb → Alarm-Rot.')}
+                ${guideStep('📡', 'Live-Traceroute (A → B)', 'Wähle eine Schnell-Route (z. B. Frankfurt → Tokio) oder tippe 2 beliebige IXPs auf dem Globus an. Hintergrundkabel dimmen ab (Spotlight), ein Daten-Komet zeigt jeden Hop inkl. Latenz (ms). Kappst du unterwegs ein Kabel, siehst du live die Umleitung & das Latenz-Delta.')}
+                ${guideStep('🟠', 'Land-Netz & Smart Zoom-LOD', 'Aktiviert kontinentale Glasfaserkorridore (FLAP-D, Trans-Eurasien TEA/DREAM, USA) und 103 reale IXPs/CLS. Tier-1 Mega-IXPs sind global sichtbar; Regional-Hubs & Landestationen erscheinen beim Hineinzoomen.')}
+                ${guideStep('🛰️', 'Starlink LEO & Laser-Backup (ISL)', 'Simuliert 2.500 bis 9.000 Satelliten direkt auf der GPU. Bei Überlast oder Isolation schaltet sich dynamisches Live-Satelliten-Tracking mit automatischem Handover zu — schneller im Vakuum als lange Glasfaser-Umwege, aber mit stark begrenzter Bandbreite.')}
+                ${guideStep('🔎', 'Suche, 3D-Labels & Vollbild', 'Über die Suche findest du jedes der 736 Seekabel und alle 103 IXPs mit direktem Kamera-Anflug. Mit ⛶ wechselst du in den Vollbildmodus; als PWA lässt sich die App am Handy direkt auf den Startbildschirm installieren.')}
+              </div>
+            </section>
+
             <!-- 8 CURATED DISASTER SCENARIOS -->
             <section class="space-y-2">
               <div class="flex items-center justify-between">
@@ -135,12 +152,13 @@ export class SettingsDrawer {
               </div>
             </section>
 
-            <!-- GRAPHICS, FULLSCREEN & PERFORMANCE -->
+            <!-- GRAPHICS, LABELS, FULLSCREEN & PERFORMANCE -->
             <section class="space-y-2">
               <h3 class="font-mono-tech text-[10px] uppercase tracking-widest text-cyan-300">
-                Ansicht, Grafik & 60-FPS Steuerung
+                Ansicht, 3D-Labels & 60-FPS Steuerung
               </h3>
               <div class="space-y-1.5">
+                ${toggleRow('toggle-labels', 'Smart-LOD 3D-Labels', 'Kollisionsfreie Orts-, Traceroute- & Kabel-Beschriftungen', settings.showLabels)}
                 ${toggleRow('toggle-fullscreen', 'Vollbildansicht (Fullscreen)', 'Maximale 3D-Globus-Fläche ohne Browser-Leiste', isFullscreen)}
                 ${toggleRow('toggle-bloom', 'Selektiver Neon-Bloom', 'Post-Processing Glow für aktive Datenströme', settings.bloomEnabled)}
                 ${toggleRow('toggle-hidpi', 'Retina Pixel-Ratio (bis 2×)', 'Aus = schont mobile GPUs (1.25× Cap)', settings.highDpi)}
@@ -220,6 +238,9 @@ export class SettingsDrawer {
       });
     });
 
+    this.host.querySelector('#toggle-labels')?.addEventListener('click', () =>
+      this.callbacks.onToggleLabels()
+    );
     this.host.querySelector('#toggle-fullscreen')?.addEventListener('click', () =>
       this.callbacks.onToggleFullscreen()
     );
@@ -236,6 +257,18 @@ export class SettingsDrawer {
       this.callbacks.onResetAll()
     );
   }
+}
+
+function guideStep(icon: string, title: string, text: string): string {
+  return `
+    <div class="flex items-start gap-2">
+      <span class="text-sm leading-none mt-0.5 shrink-0">${icon}</span>
+      <div>
+        <span class="font-semibold text-slate-100">${title}:</span>
+        <span class="text-slate-300"> ${text}</span>
+      </div>
+    </div>
+  `;
 }
 
 function legendRow(color: string, title: string, detail: string): string {

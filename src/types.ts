@@ -6,6 +6,8 @@ export type NetworkStatus = 'NORMAL' | 'UMLEITUNG' | 'ÜBERLASTET' | 'STARLINK-B
 
 export type StarlinkPreset = 2500 | 6500 | 9000;
 
+export type RightPanelMode = 'overview' | 'inspector' | 'traceroute' | 'search';
+
 export interface LatLon {
   lat: number;
   lon: number;
@@ -128,6 +130,59 @@ export interface SimulationSnapshot {
   rerouteSummary: string[];
 }
 
+export interface TracerouteHop {
+  hopNumber: number;
+  edgeId: string;
+  edgeName: string;
+  kind: 'subsea' | 'terrestrial' | 'starlink-isl';
+  fromNodeId: string;
+  toNodeId: string;
+  fromLabel: string;
+  toLabel: string;
+  lengthKm: number;
+  hopLatencyMs: number;
+  cumulativeLatencyMs: number;
+  utilizationPct: number;
+  /** Ordered [lat, lon] points along this hop in travel direction (from -> to) */
+  waypoints: [number, number][];
+}
+
+export interface TracerouteResult {
+  fromNode: IxpNode;
+  toNode: IxpNode;
+  reachable: boolean;
+  usedStarlinkFallback: boolean;
+  rerouted: boolean;
+  totalLatencyMs: number;
+  baselineLatencyMs: number;
+  latencyDeltaMs: number;
+  totalDistanceKm: number;
+  hops: TracerouteHop[];
+  statusNote: string;
+}
+
+export interface SearchResultItem {
+  kind: 'ixp' | 'subsea-backbone' | 'terrestrial' | 'subsea-catalog';
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  color: string;
+  lat: number;
+  lon: number;
+  /** Available when kind === 'subsea-catalog' */
+  catalogCable?: BackgroundCableMeta;
+}
+
+export interface CameraPreset {
+  id: string;
+  label: string;
+  icon: string;
+  lat: number;
+  lon: number;
+  distance: number;
+}
+
 export interface InspectableTarget {
   type: 'subsea-backbone' | 'subsea-catalog' | 'terrestrial' | 'ixp' | 'starlink-backup';
   id: string;
@@ -139,6 +194,8 @@ export interface InspectableTarget {
   statusColor: string;
   canCut: boolean;
   isFailed: boolean;
+  /** Node ID if this target can be used directly as Traceroute A/B endpoint */
+  nodeId?: string;
   metrics: { label: string; value: string; accent?: string }[];
   details: { label: string; value: string }[];
   callout?: { title: string; body: string; tone: 'info' | 'warn' | 'magenta' | 'danger' };
@@ -148,6 +205,7 @@ export interface AppSettings {
   showAllCables: boolean;
   showTerrestrial: boolean;
   showStarlink: boolean;
+  showLabels: boolean;
   starlinkCount: StarlinkPreset;
   bloomEnabled: boolean;
   highDpi: boolean;

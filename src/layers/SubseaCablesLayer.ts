@@ -72,6 +72,8 @@ export class SubseaCablesLayer {
 
   private selectedId: string | null = null;
   private showAllCables = true;
+  private dimmed = false;
+  private dimFactor = 1.0;
   private catalogFade = 0;
   private catalogLoaded = false;
   private disposables: { dispose(): void }[] = [];
@@ -92,6 +94,14 @@ export class SubseaCablesLayer {
 
   public get catalogCount(): number {
     return this.catalogCables.length;
+  }
+
+  public getCatalogCables(): BackgroundCableMeta[] {
+    return this.catalogCables;
+  }
+
+  public setDimmed(dimmed: boolean): void {
+    this.dimmed = dimmed;
   }
 
   public get cutCatalogCount(): number {
@@ -504,6 +514,13 @@ export class SubseaCablesLayer {
   }
 
   public update(elapsedSec: number, dt: number): void {
+    const targetDim = this.dimmed ? 0.28 : 1.0;
+    this.dimFactor = THREE.MathUtils.lerp(
+      this.dimFactor,
+      targetDim,
+      1 - Math.exp(-7 * Math.min(dt, 0.05))
+    );
+    this.trafficMat.setOpacity(this.dimFactor);
     this.trafficMat.update(elapsedSec);
 
     if (this.catalogLoaded && this.catalogFade < 1) {
@@ -513,7 +530,7 @@ export class SubseaCablesLayer {
     for (const mat of this.catalogMaterials) {
       mat.uniforms.uTime.value = elapsedSec;
       const target = (mat.userData.targetOpacity as number) ?? 0.42;
-      mat.uniforms.uOpacity.value = target * this.catalogFade;
+      mat.uniforms.uOpacity.value = target * this.catalogFade * (this.dimmed ? 0.25 : 1.0);
     }
 
     // Animate fracture marker rings
