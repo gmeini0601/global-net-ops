@@ -1,3 +1,4 @@
+import { DISASTER_SCENARIOS, type DisasterScenarioId } from '../simulation/FailureManager';
 import type { AppSettings, StarlinkPreset } from '../types';
 
 export interface SettingsDrawerCallbacks {
@@ -6,15 +7,42 @@ export interface SettingsDrawerCallbacks {
   onToggleBloom: () => void;
   onToggleHighDpi: () => void;
   onToggleAutoRotate: () => void;
-  onTriggerRedSeaScenario: () => void;
-  onTriggerAtlanticScenario: () => void;
+  onToggleFullscreen: () => void;
+  onTriggerScenario: (id: DisasterScenarioId) => void;
   onResetAll: () => void;
 }
+
+const SCENARIO_TONE: Record<
+  'rose' | 'amber' | 'fuchsia' | 'cyan',
+  { card: string; title: string; badge: string }
+> = {
+  rose: {
+    card: 'bg-rose-500/10 hover:bg-rose-500/18 border-rose-500/40',
+    title: 'text-rose-200',
+    badge: 'bg-rose-500/20 text-rose-200 border-rose-400/45',
+  },
+  amber: {
+    card: 'bg-amber-500/10 hover:bg-amber-500/18 border-amber-500/40',
+    title: 'text-amber-200',
+    badge: 'bg-amber-500/20 text-amber-200 border-amber-400/45',
+  },
+  fuchsia: {
+    card: 'bg-fuchsia-500/12 hover:bg-fuchsia-500/22 border-fuchsia-400/45',
+    title: 'text-fuchsia-200',
+    badge: 'bg-fuchsia-500/25 text-fuchsia-100 border-fuchsia-400/55',
+  },
+  cyan: {
+    card: 'bg-cyan-500/10 hover:bg-cyan-500/18 border-cyan-500/40',
+    title: 'text-cyan-200',
+    badge: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
+  },
+};
 
 export class SettingsDrawer {
   private readonly host: HTMLElement;
   private readonly callbacks: SettingsDrawerCallbacks;
   private open = false;
+  private isFullscreen = false;
 
   constructor(host: HTMLElement, callbacks: SettingsDrawerCallbacks) {
     this.host = host;
@@ -25,12 +53,14 @@ export class SettingsDrawer {
     return this.open;
   }
 
-  public setOpen(open: boolean, settings: AppSettings): void {
+  public setOpen(open: boolean, settings: AppSettings, isFullscreen = this.isFullscreen): void {
     this.open = open;
-    this.render(settings);
+    this.isFullscreen = isFullscreen;
+    this.render(settings, isFullscreen);
   }
 
-  public render(settings: AppSettings): void {
+  public render(settings: AppSettings, isFullscreen = this.isFullscreen): void {
+    this.isFullscreen = isFullscreen;
     if (!this.open) {
       this.host.innerHTML = '';
       return;
@@ -49,12 +79,12 @@ export class SettingsDrawer {
       >
         <div
           id="settings-panel"
-          class="noc-glass-strong rounded-2xl w-full max-w-md max-h-[86dvh] flex flex-col overflow-hidden"
+          class="noc-glass-strong rounded-2xl w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden"
         >
           <div class="px-4 py-3 border-b border-slate-700/60 flex items-center justify-between">
             <div>
-              <h2 class="text-sm font-bold tracking-wide text-slate-100">NOC Einstellungen & Legende</h2>
-              <p class="text-[11px] text-slate-400">60-FPS Grafiksteuerung, Starlink-Shells & Szenarien</p>
+              <h2 class="text-sm font-bold tracking-wide text-slate-100">NOC Einstellungen & Szenarien</h2>
+              <p class="text-[11px] text-slate-400">Katastrophen-Vorwahlen, Vollbild, Starlink & Legende</p>
             </div>
             <button
               id="settings-close-btn"
@@ -67,21 +97,54 @@ export class SettingsDrawer {
           </div>
 
           <div class="p-4 space-y-4 noc-scroll text-xs">
-            <!-- LEGEND -->
+            <!-- 8 CURATED DISASTER SCENARIOS -->
+            <section class="space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="font-mono-tech text-[10px] uppercase tracking-widest text-rose-300">
+                  Katastrophen-Szenarien (${DISASTER_SCENARIOS.length} Vorwahlen)
+                </h3>
+                <button
+                  id="scenario-reset"
+                  type="button"
+                  class="font-mono-tech text-[10px] px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer transition"
+                >
+                  ↺ Alles reparieren
+                </button>
+              </div>
+              <div class="grid grid-cols-1 gap-1.5">
+                ${DISASTER_SCENARIOS.map((sc) => {
+                  const tone = SCENARIO_TONE[sc.tone];
+                  return `
+                  <button
+                    id="scenario-${sc.id}"
+                    data-scenario-id="${sc.id}"
+                    type="button"
+                    class="w-full text-left px-3 py-2.5 rounded-xl border transition active:scale-[0.99] cursor-pointer ${tone.card}"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-semibold ${tone.title}">${sc.icon} ${sc.title}</span>
+                      <span class="font-mono-tech text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${tone.badge}">
+                        ${sc.severity}
+                      </span>
+                    </div>
+                    <div class="text-[10px] text-slate-300 mt-1 leading-snug">
+                      ${sc.description}
+                    </div>
+                  </button>`;
+                }).join('')}
+              </div>
+            </section>
+
+            <!-- GRAPHICS, FULLSCREEN & PERFORMANCE -->
             <section class="space-y-2">
               <h3 class="font-mono-tech text-[10px] uppercase tracking-widest text-cyan-300">
-                Kapazitäts- & Layer-Legende
+                Ansicht, Grafik & 60-FPS Steuerung
               </h3>
-              <div class="grid grid-cols-1 gap-1.5 bg-slate-900/65 rounded-xl p-3 border border-slate-800/80">
-                ${legendRow('#00F5FF', 'Ultra-Seekabel (≥ 250 Tbps)', 'Amitié, Grace Hopper, Dunant, Bifrost, Firmina')}
-                ${legendRow('#00FF9D', 'High-Seekabel (150–249 Tbps)', 'MAREA, 2Africa, PEACE, BlueMed, MIST, IEX')}
-                ${legendRow('#3B82F6', 'Medium-Seekabel (80–149 Tbps)', 'SEA-ME-WE 6, JUPITER, Equiano, EllaLink, NO-UK')}
-                ${legendRow('#A855F7', 'Regional-Seekabel (< 80 Tbps)', 'FASTER, IMEWE, WACS, EASSy, SAm-1, Southern Cross')}
-                <div class="h-px bg-slate-800 my-1"></div>
-                ${legendRow('#FFB020', 'Terrestrisches Land-Netz & IXPs', 'DE-CIX, AMS-IX, FLAP-D, TEA/DREAM Eurasien, CLS')}
-                ${legendRow('#FF00E5', 'Starlink LEO & Laser-Backup (ISL)', '5 Orbital-Shells (530–570 km) + Multi-Hop Laser')}
-                ${legendRow('#FACC15', 'Warnung / Aktive Umleitung', 'Erhöhte Ersatzlast (72–95 %)')}
-                ${legendRow('#FF2A4B', 'Alarm / Überlast / Kabelbruch', 'Sättigung ≥ 96 % oder gekappte Leitung')}
+              <div class="space-y-1.5">
+                ${toggleRow('toggle-fullscreen', 'Vollbildansicht (Fullscreen)', 'Maximale 3D-Globus-Fläche ohne Browser-Leiste', isFullscreen)}
+                ${toggleRow('toggle-bloom', 'Selektiver Neon-Bloom', 'Post-Processing Glow für aktive Datenströme', settings.bloomEnabled)}
+                ${toggleRow('toggle-hidpi', 'Retina Pixel-Ratio (bis 2×)', 'Aus = schont mobile GPUs (1.25× Cap)', settings.highDpi)}
+                ${toggleRow('toggle-autorotate', 'Globus Auto-Rotation', 'Sanfte Erdrotation im Leerlauf', settings.autoRotate)}
               </div>
             </section>
 
@@ -114,51 +177,21 @@ export class SettingsDrawer {
               </div>
             </section>
 
-            <!-- GRAPHICS & PERFORMANCE -->
+            <!-- LEGEND -->
             <section class="space-y-2">
               <h3 class="font-mono-tech text-[10px] uppercase tracking-widest text-cyan-300">
-                Grafik & 60-FPS Steuerung
+                Kapazitäts- & Layer-Legende
               </h3>
-              <div class="space-y-1.5">
-                ${toggleRow('toggle-bloom', 'Selektiver Neon-Bloom', 'Post-Processing Glow für aktive Datenströme', settings.bloomEnabled)}
-                ${toggleRow('toggle-hidpi', 'Retina Pixel-Ratio (bis 2×)', 'Aus = schont mobile GPUs (1.25× Cap)', settings.highDpi)}
-                ${toggleRow('toggle-autorotate', 'Globus Auto-Rotation', 'Sanfte Erdrotation im Leerlauf', settings.autoRotate)}
-              </div>
-            </section>
-
-            <!-- QUICK DISASTER SCENARIOS -->
-            <section class="space-y-2">
-              <h3 class="font-mono-tech text-[10px] uppercase tracking-widest text-amber-300">
-                Live-Störungsszenarien (1-Tip Simulation)
-              </h3>
-              <div class="grid grid-cols-1 gap-1.5">
-                <button
-                  id="scenario-red-sea"
-                  type="button"
-                  class="w-full text-left px-3 py-2.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/40 transition cursor-pointer"
-                >
-                  <div class="font-semibold text-rose-200">⚓ Rotes Meer / Suez Chokepoint-Ausfall</div>
-                  <div class="text-[10px] text-slate-300 mt-0.5">
-                    Kappt SEA-ME-WE 6, 2Africa East, PEACE, IMEWE & IEX → Live-Umleitung über Eurasien-Landnetz, Kap der Guten Hoffnung & Starlink-Laser!
-                  </div>
-                </button>
-                <button
-                  id="scenario-atlantic"
-                  type="button"
-                  class="w-full text-left px-3 py-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/40 transition cursor-pointer"
-                >
-                  <div class="font-semibold text-amber-200">🌊 Transatlantik-Kaskadenstörung</div>
-                  <div class="text-[10px] text-slate-300 mt-0.5">
-                    Kappt MAREA, Dunant, Grace Hopper & Amitié → Überlastung von Havfrue/Nuvem & automatisches LEO-Laser-Backup.
-                  </div>
-                </button>
-                <button
-                  id="scenario-reset"
-                  type="button"
-                  class="w-full text-center px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 font-semibold transition cursor-pointer"
-                >
-                  ↺ Alle Leitungen & Knoten wiederherstellen
-                </button>
+              <div class="grid grid-cols-1 gap-1.5 bg-slate-900/65 rounded-xl p-3 border border-slate-800/80">
+                ${legendRow('#00F5FF', 'Ultra-Seekabel (≥ 250 Tbps)', 'Amitié, Grace Hopper, Dunant, Bifrost, Firmina')}
+                ${legendRow('#00FF9D', 'High-Seekabel (150–249 Tbps)', 'MAREA, 2Africa, PEACE, BlueMed, MIST, IEX')}
+                ${legendRow('#3B82F6', 'Medium-Seekabel (80–149 Tbps)', 'SEA-ME-WE 6, JUPITER, Equiano, EllaLink, NO-UK')}
+                ${legendRow('#A855F7', 'Regional-Seekabel (< 80 Tbps)', 'FASTER, IMEWE, WACS, EASSy, SAm-1, Southern Cross')}
+                <div class="h-px bg-slate-800 my-1"></div>
+                ${legendRow('#FFB020', 'Terrestrisches Land-Netz & IXPs', 'DE-CIX, AMS-IX, FLAP-D, TEA/DREAM Eurasien, CLS')}
+                ${legendRow('#FF00E5', 'Starlink LEO & Laser-Backup (ISL)', '5 Orbital-Shells (530–570 km) + dynamisches Tracking')}
+                ${legendRow('#FACC15', 'Warnung / Aktive Umleitung', 'Erhöhte Ersatzlast (72–95 %)')}
+                ${legendRow('#FF2A4B', 'Alarm / Überlast / Kabelbruch', 'Sättigung ≥ 96 % oder gekappte Leitung')}
               </div>
             </section>
           </div>
@@ -173,6 +206,13 @@ export class SettingsDrawer {
       this.callbacks.onClose()
     );
 
+    this.host.querySelectorAll<HTMLButtonElement>('[data-scenario-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.scenarioId as DisasterScenarioId;
+        this.callbacks.onTriggerScenario(id);
+      });
+    });
+
     this.host.querySelectorAll<HTMLButtonElement>('[data-starlink-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const val = Number(btn.dataset.starlinkPreset) as StarlinkPreset;
@@ -180,6 +220,9 @@ export class SettingsDrawer {
       });
     });
 
+    this.host.querySelector('#toggle-fullscreen')?.addEventListener('click', () =>
+      this.callbacks.onToggleFullscreen()
+    );
     this.host.querySelector('#toggle-bloom')?.addEventListener('click', () =>
       this.callbacks.onToggleBloom()
     );
@@ -188,12 +231,6 @@ export class SettingsDrawer {
     );
     this.host.querySelector('#toggle-autorotate')?.addEventListener('click', () =>
       this.callbacks.onToggleAutoRotate()
-    );
-    this.host.querySelector('#scenario-red-sea')?.addEventListener('click', () =>
-      this.callbacks.onTriggerRedSeaScenario()
-    );
-    this.host.querySelector('#scenario-atlantic')?.addEventListener('click', () =>
-      this.callbacks.onTriggerAtlanticScenario()
     );
     this.host.querySelector('#scenario-reset')?.addEventListener('click', () =>
       this.callbacks.onResetAll()

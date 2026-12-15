@@ -15,7 +15,7 @@ import { createAtmosphereRig } from './scene/AtmosphereShader';
 import { CameraRig } from './scene/CameraRig';
 import { createCoastlinesLayer } from './scene/CoastlinesLayer';
 import { createGlobeCore } from './scene/GlobeCore';
-import { FailureManager } from './simulation/FailureManager';
+import { FailureManager, type DisasterScenarioId } from './simulation/FailureManager';
 import type {
   AppSettings,
   BackgroundCableMeta,
@@ -65,6 +65,9 @@ class GlobalNetOpsApp {
   private readonly settingsDrawer: SettingsDrawer;
 
   private mode: InteractionMode = 'info';
+  private isFullscreen = false;
+  private zenFullscreen = false;
+  private readonly bottomDockHost: HTMLElement;
   private settings: AppSettings = {
     showAllCables: true,
     showTerrestrial: false,
@@ -90,6 +93,7 @@ class GlobalNetOpsApp {
   constructor() {
     this.canvasHost = document.getElementById('globe-canvas-host')!;
     this.toastHost = document.getElementById('toast-host')!;
+    this.bottomDockHost = document.getElementById('bottom-dock')!;
 
     // 1. Three.js Scene & Renderer (instant frame-0 startup)
     this.scene = new THREE.Scene();
@@ -136,6 +140,7 @@ class GlobalNetOpsApp {
     // 5. Initialize Modular UI Components
     this.topHud = new TopHud(document.getElementById('top-hud')!, {
       onInspectStarlinkBackup: () => this.inspectFirstStarlinkBackup(),
+      onToggleFullscreen: () => void this.toggleFullscreen(),
     });
 
     this.inspector = new InspectorSheet(document.getElementById('inspector-sheet')!, {
@@ -143,27 +148,27 @@ class GlobalNetOpsApp {
       onToggleCut: (target) => this.toggleCutFromInspector(target),
     });
 
-    this.bottomDock = new BottomDock(document.getElementById('bottom-dock')!, {
+    this.bottomDock = new BottomDock(this.bottomDockHost, {
       onModeChange: (mode) => this.setMode(mode),
       onToggleAllCables: () => this.toggleAllCables(),
       onToggleTerrestrial: () => this.toggleTerrestrial(),
       onToggleStarlink: () => this.toggleStarlink(),
       onReset: () => this.resetSimulation(),
-      onOpenSettings: () => this.settingsDrawer.setOpen(true, this.settings),
+      onOpenSettings: () => this.settingsDrawer.setOpen(true, this.settings, this.isFullscreen),
       onCollapseChange: (collapsed) => this.inspector.setDockCollapsed(collapsed),
     });
 
     this.settingsDrawer = new SettingsDrawer(document.getElementById('settings-drawer')!, {
-      onClose: () => this.settingsDrawer.setOpen(false, this.settings),
+      onClose: () => this.settingsDrawer.setOpen(false, this.settings, this.isFullscreen),
       onStarlinkPresetChange: (preset) => this.setStarlinkPreset(preset),
       onToggleBloom: () => this.toggleBloom(),
       onToggleHighDpi: () => this.toggleHighDpi(),
       onToggleAutoRotate: () => this.toggleAutoRotate(),
-      onTriggerRedSeaScenario: () => this.runRedSeaDemo(),
-      onTriggerAtlanticScenario: () => this.runAtlanticDemo(),
+      onToggleFullscreen: () => void this.toggleFullscreen(),
+      onTriggerScenario: (id) => this.runScenario(id),
       onResetAll: () => {
         this.resetSimulation();
-        this.settingsDrawer.setOpen(false, this.settings);
+        this.settingsDrawer.setOpen(false, this.settings, this.isFullscreen);
       },
     });
 
@@ -184,10 +189,24 @@ class GlobalNetOpsApp {
       this.failureManager.setTotalCatalogCables(count);
     });
 
-    // 8. Responsive Resize Handling
+    // 8. Responsive Resize & Fullscreen Change Handling
     const ro = new ResizeObserver(() => this.handleResize());
     ro.observe(this.canvasHost);
     window.addEventListener('resize', () => this.handleResize());
+    const syncFs = () => {
+      const fsEl =
+        document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement;
+      this.isFullscreen = Boolean(fsEl) || this.zenFullscreen;
+      if (!fsEl && !this.zenFullscreen) {
+        this.bottomDockHost.style.display = '';
+      }
+      this.settingsDrawer.render(this.settings, this.isFullscreen);
+      this.refreshUI();
+      this.handleResize();
+    };
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
 
     // 9. Start 60-FPS Render Loop
     this.animate();
@@ -284,38 +303,96 @@ class GlobalNetOpsApp {
     this.showToast('✅ Alle Leitungen & IXP-Knoten wiederhergestellt', 'ok');
   }
 
-  private runRedSeaDemo(): void {
-    this.settingsDrawer.setOpen(false, this.settings);
-    // Ensure Terrestrial & Starlink layers are on so user immediately witnesses combined Eurasia + Cape + Laser failover!
-    if (!this.settings.showTerrestrial) {
+  private async toggleFullscreen(): Promise<void> {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+
+    const nativeFsEl = document.fullscreenElement || doc.webkitFullscreenElement;
+
+    if (nativeFsEl) {
+      try {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } catch {
+        // Fallback below
+      }
+      this.zenFullscreen = false;
+      this.isFullscreen = false;
+      this.bottomDockHost.style.display = '';
+      this.settingsDrawer.render(this.settings, this.isFullscreen);
+      this.refreshUI();
+      return;
+    }
+
+    if (this.zenFullscreen) {
+      this.zenFullscreen = false;
+      this.isFullscreen = false;
+      this.bottomDockHost.style.display = '';
+      this.settingsDrawer.render(this.settings, this.isFullscreen);
+      this.refreshUI();
+      return;
+    }
+
+    // Close settings drawer when entering fullscreen for immediate full canvas view
+    if (this.settingsDrawer.isOpen) {
+      this.settingsDrawer.setOpen(false, this.settings, true);
+    }
+
+    // Try native browser Fullscreen API first (Chrome/Edge/Android/Firefox/Desktop)
+    const canNativeFs = Boolean(root.requestFullscreen || root.webkitRequestFullscreen);
+    if (canNativeFs) {
+      try {
+        if (root.requestFullscreen) {
+          await root.requestFullscreen();
+        } else if (root.webkitRequestFullscreen) {
+          await root.webkitRequestFullscreen();
+        }
+        this.isFullscreen = true;
+        this.refreshUI();
+        return;
+      } catch {
+        // Fall through to Zen pure-globe fullscreen mode
+      }
+    }
+
+    // Clean Zen-Fullscreen fallback (e.g., iOS Safari tab): hides HUD & Dock for 100% pure 3D globe
+    this.zenFullscreen = true;
+    this.isFullscreen = true;
+    this.clearInspection();
+    this.bottomDockHost.style.display = 'none';
+    this.refreshUI();
+    this.showToast('⛶ Kino-Vollbild aktiv (Tipp: Als App zum Startbildschirm für natives Vollbild)', 'ok');
+  }
+
+  private runScenario(id: DisasterScenarioId): void {
+    this.settingsDrawer.setOpen(false, this.settings, this.isFullscreen);
+    this.subseaLayer.clearCatalogCuts();
+    this.clearInspection();
+
+    const spec = this.failureManager.triggerScenario(id);
+    if (!spec) return;
+
+    if (spec.enableTerrestrial && !this.settings.showTerrestrial) {
       this.settings.showTerrestrial = true;
       this.terrestrialLayer.setEnabled(true);
     }
-    if (!this.settings.showStarlink) {
+    if (spec.enableStarlink && !this.settings.showStarlink) {
       this.settings.showStarlink = true;
       this.starlinkLayer.setEnabled(true);
       this.failureManager.setStarlinkEnabled(true);
     }
-    this.failureManager.triggerRedSeaScenario();
-    this.cameraRig.flyTo(22.5, 42.0, 2.05);
-    this.showToast(
-      '🚨 Rotes Meer Chokepoint gekappt! Umleitung über Eurasien-Landnetz, Kap & Starlink-Laser aktiv',
-      'magenta'
-    );
-    this.inspectFirstStarlinkBackup();
-  }
 
-  private runAtlanticDemo(): void {
-    this.settingsDrawer.setOpen(false, this.settings);
-    if (!this.settings.showStarlink) {
-      this.settings.showStarlink = true;
-      this.starlinkLayer.setEnabled(true);
-      this.failureManager.setStarlinkEnabled(true);
-    }
-    this.failureManager.triggerTransAtlanticScenario();
-    this.cameraRig.flyTo(43.5, -38.0, 2.15);
-    this.showToast('🚨 Transatlantik-Kaskadenstörung aktiv! Ersatzrouten & LEO-Laser hochgefahren', 'danger');
-    this.inspectFirstStarlinkBackup();
+    this.cameraRig.flyTo(spec.camera.lat, spec.camera.lon, spec.camera.distance);
+    this.showToast(
+      spec.toastMessage,
+      spec.tone === 'fuchsia' ? 'magenta' : spec.tone === 'amber' ? 'amber' : 'danger'
+    );
+    this.refreshUI();
   }
 
   private inspectFirstStarlinkBackup(): void {
@@ -761,7 +838,7 @@ class GlobalNetOpsApp {
 
   private refreshUI(): void {
     const snap = this.failureManager.snapshot;
-    this.topHud.render(snap, this.mode);
+    this.topHud.render(snap, this.mode, this.isFullscreen, this.zenFullscreen);
     this.bottomDock.render(this.mode, this.settings, snap.totalFailureCount);
 
     // Keep open InspectorSheet live-synced when simulation state changes!
